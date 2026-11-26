@@ -204,6 +204,23 @@
 				"text": "静止帧率 (Idle FPS)",
 				"type": "combo",
 				"value": "refresh"
+			},
+			"hud": {
+				"index": 22,
+				"options": [
+					{
+						"label": "关闭 (Off)",
+						"value": "off"
+					},
+					{
+						"label": "显示 (On)",
+						"value": "on"
+					}
+				],
+				"order": 122,
+				"text": "媒体卡片与时钟 (Media HUD)",
+				"type": "combo",
+				"value": "off"
 			}
 		}
 	},

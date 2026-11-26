@@ -50,10 +50,17 @@ def main():
 
     html = (ROOT / "index.html").read_text()
     assert "?v=DEV" not in html, "index.html 版本号未刷新（make patch）"
-    for name in ["bd2-data.js", "bd2-fav-random.js", "bd2-carousel.js", "bd2-fps.js"]:
+    for name in [
+        "bd2-data.js", "bd2-fav-random.js", "bd2-carousel.js", "bd2-fps.js",
+        "bd2-audio-spectrum.js", "bd2-now-playing.js", "bd2-stage-decoration.js",
+    ]:
         mm = re.search(re.escape(name) + r"\?v=([0-9a-f]{10})", html)
         assert mm, f"{name} 缺版本号"
         assert mm.group(1) == sha256(ASSETS / name)[:10], f"{name} 版本号与内容不一致"
+
+    for name in ["bd2-audio-spectrum.js", "bd2-now-playing.js", "bd2-stage-decoration.js"]:
+        r = subprocess.run(["node", "--check", str(ASSETS / name)], capture_output=True, text=True)
+        assert r.returncode == 0, f"{name} 语法错误: {r.stderr}"
 
     # index.html 引用的本地产物必须都在（新 worktree 自举漏拷 css/js 会白屏/无样式，
     # 2026-11-02 实测：缺 index-*.css 即人物消失 + 出滚动条，且 smoke 拦不住）

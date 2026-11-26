@@ -14,6 +14,9 @@ assets/bd2-bg-theme.js
 assets/bd2-fav-random.js
 assets/bd2-carousel.js
 assets/bd2-fps.js
+assets/bd2-audio-spectrum.js
+assets/bd2-now-playing.js
+assets/bd2-stage-decoration.js
 
 # Steam 原始资源
 preview.gif

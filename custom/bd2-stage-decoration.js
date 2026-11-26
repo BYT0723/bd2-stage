@@ -1,0 +1,363 @@
+/* bd2-stage-decoration.js — lightweight petal and reflection layers. */
+(function () {
+  'use strict';
+
+  if (window.__bd2StageDecorationInstalled) return;
+  window.__bd2StageDecorationInstalled = true;
+
+  var PETAL_COUNT = 9;
+  var REFLECTION_MAX_WIDTH = 960;
+  var REFLECTION_DELAY = 180;
+  var REFLECTION_STRIP = 0.18;
+  var REFLECTION_RETRIES = 12;
+  var REFLECTION_RETRY_DELAY = 160;
+  var REFLECTION_LIVE_FPS = 30;
+  var REFLECTION_LIVE_INTERVAL = 1000 / REFLECTION_LIVE_FPS;
+  var wrapper = null;
+  var layersReady = false;
+  var petals = null;
+  var reflection = null;
+  var reflectionContext = null;
+  var sample = null;
+  var sampleContext = null;
+  var reflectionTimer = null;
+  var reflectionAttempts = 0;
+  var reflectionFailed = false;
+  var lastSource = null;
+  var liveSource = null;
+  var liveFootNorm = 0;
+  var liveStripNorm = 0;
+  var liveRafId = null;
+  var lastLiveAt = 0;
+  var reducedMotion = false;
+
+  try {
+    reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  } catch (e) {}
+
+  function addStyle() {
+    if (document.getElementById('bd2-stage-decoration-style')) return;
+    var style = document.createElement('style');
+    style.id = 'bd2-stage-decoration-style';
+    style.textContent = [
+      '.bd2-stage-reflection{position:absolute;left:0;top:0;z-index:9;display:block;',
+      'pointer-events:none;opacity:.20;filter:blur(.45px);',
+      'transform:scaleY(-1);transform-origin:50% 100%}',
+      '.bd2-stage-petals{position:absolute;inset:0;z-index:15;overflow:hidden;',
+      'pointer-events:none;mix-blend-mode:screen}',
+      '.bd2-stage-petal{position:absolute;top:-12%;width:13px;height:8px;',
+      'border-radius:100% 0 100% 0;background:linear-gradient(135deg,#ffb3d0,#f14d91);',
+      'box-shadow:0 0 12px #ff5d9c88;opacity:0;',
+      'animation:bd2-petal-fall var(--bd2-duration) linear var(--bd2-delay) infinite}',
+      '@keyframes bd2-petal-fall{0%{transform:translate3d(0,0,0) rotate(0);opacity:0}',
+      '8%{opacity:.72}88%{opacity:.62}100%{transform:translate3d(var(--bd2-drift),118vh,0)',
+      'rotate(420deg);opacity:0}}',
+      '@media(prefers-reduced-motion:reduce){.bd2-stage-petals{display:none!important}}'
+    ].join('');
+    document.head.appendChild(style);
+  }
+
+  function findWrapper() {
+    var bg = document.querySelector('.bd2-bg-layer');
+    return bg && bg.parentElement;
+  }
+
+  function findSource() {
+    if (!wrapper) return null;
+    return wrapper.querySelector
+      ? wrapper.querySelector('canvas.spine-player-canvas')
+      : document.querySelector('canvas.spine-player-canvas');
+  }
+
+  function remove(node) {
+    if (node && node.parentElement && node.parentElement.removeChild) {
+      node.parentElement.removeChild(node);
+    }
+  }
+
+  function makePetals() {
+    petals = document.createElement('div');
+    petals.className = 'bd2-stage-petals';
+    petals.setAttribute('aria-hidden', 'true');
+    for (var i = 0; i < PETAL_COUNT; i++) {
+      var petal = document.createElement('span');
+      var duration = 13 + (i % 5) * 2.7;
+      petal.className = 'bd2-stage-petal';
+      petal.setAttribute('aria-hidden', 'true');
+      petal.style.left = (6 + (i * 37) % 88) + '%';
+      petal.style.animationDelay = (-i * 1.9) + 's';
+      petal.style.animationDuration = duration + 's';
+      petal.style.setProperty('--bd2-duration', duration + 's');
+      petal.style.setProperty('--bd2-delay', (-i * 1.9) + 's');
+      petal.style.setProperty('--bd2-drift', ((i % 2 ? 1 : -1) * (4 + i % 7)) + 'vw');
+      petals.appendChild(petal);
+    }
+    wrapper.appendChild(petals);
+  }
+
+  function makeReflection() {
+    if (reflection || reducedMotion) return;
+    reflection = document.createElement('canvas');
+    reflection.className = 'bd2-stage-reflection';
+    reflection.setAttribute('aria-hidden', 'true');
+    reflectionContext = reflection.getContext('2d');
+    if (!reflectionContext) {
+      reflection = null;
+      return;
+    }
+    wrapper.appendChild(reflection);
+  }
+
+  function ensureLayers() {
+    var nextWrapper = findWrapper();
+    if (!nextWrapper) return false;
+    if (wrapper === nextWrapper && layersReady &&
+        (!petals || petals.parentElement === wrapper)) {
+      if (!reducedMotion && (!reflection || reflection.parentElement !== wrapper)) {
+        reflection = null;
+        reflectionContext = null;
+        liveSource = null;
+        makeReflection();
+      }
+      return true;
+    }
+
+    if (reflectionTimer !== null) clearTimeout(reflectionTimer);
+    reflectionTimer = null;
+    remove(petals);
+    remove(reflection);
+    wrapper = nextWrapper;
+    layersReady = false;
+    petals = null;
+    reflection = null;
+    reflectionContext = null;
+    sample = null;
+    sampleContext = null;
+    liveSource = null;
+    reflectionFailed = false;
+    lastSource = null;
+    addStyle();
+
+    if (!reducedMotion) {
+      makeReflection();
+      makePetals();
+    }
+    layersReady = true;
+    return true;
+  }
+
+  function ensureSample(width, height) {
+    if (!sample) {
+      sample = document.createElement('canvas');
+      sampleContext = sample.getContext('2d');
+      if (!sampleContext) {
+        sample = null;
+        return false;
+      }
+    }
+    if (sample.width !== width || sample.height !== height) {
+      sample.width = width;
+      sample.height = height;
+    }
+    return true;
+  }
+
+  function findFootRow(context, width, height) {
+    var data;
+    try {
+      data = context.getImageData(0, 0, width, height).data;
+    } catch (e) {
+      return Math.max(1, Math.min(height, Math.round(height * 0.945)));
+    }
+    // Require a few opaque pixels in the row so a thin staff or ribbon tip
+    // below the feet is not mistaken for the ground contact line.
+    var minPixels = Math.max(3, Math.round(width * 0.004));
+    for (var y = height - 1; y >= 0; y--) {
+      var row = y * width * 4;
+      var count = 0;
+      for (var x = 0; x < width; x++) {
+        if (data[row + x * 4 + 3] > 8 && ++count >= minPixels) {
+          return Math.min(height, y + 1);
+        }
+      }
+    }
+    return 0;
+  }
+
+  function retryReflection() {
+    if (reflectionAttempts >= REFLECTION_RETRIES) {
+      reflectionFailed = true;
+      liveSource = null;
+      remove(reflection);
+      reflection = null;
+      reflectionContext = null;
+      return;
+    }
+    reflectionAttempts++;
+    if (reflectionTimer !== null) clearTimeout(reflectionTimer);
+    reflectionTimer = setTimeout(captureReflection, REFLECTION_RETRY_DELAY);
+  }
+
+  function failReflection() {
+    if (reflectionAttempts < REFLECTION_RETRIES) {
+      retryReflection();
+      return;
+    }
+    reflectionFailed = true;
+    liveSource = null;
+    remove(reflection);
+    reflection = null;
+    reflectionContext = null;
+  }
+
+  function drawLiveReflection() {
+    if (!liveSource || !reflectionContext || !reflection.width || !reflection.height) return;
+    if (findSource() !== liveSource) return;
+    var sourceHeight = liveSource.height;
+    var foot = liveFootNorm * sourceHeight;
+    var strip = liveStripNorm * sourceHeight;
+    var sourceY = Math.max(0, foot - strip);
+    var sourceH = Math.min(sourceHeight - sourceY, strip);
+    if (sourceH <= 0) return;
+    try {
+      reflectionContext.clearRect(0, 0, reflection.width, reflection.height);
+      reflectionContext.drawImage(
+        liveSource,
+        0, sourceY, liveSource.width, sourceH,
+        0, 0, reflection.width, reflection.height
+      );
+    } catch (e) {
+      failReflection();
+    }
+  }
+
+  function liveTick(t) {
+    liveRafId = null;
+    if (!reducedMotion &&
+        (!document.visibilityState || document.visibilityState !== 'hidden')) {
+      if (!lastLiveAt || t - lastLiveAt > 1000) lastLiveAt = t;
+      var elapsed = t - lastLiveAt;
+      if (elapsed >= REFLECTION_LIVE_INTERVAL) {
+        lastLiveAt = t - (elapsed % REFLECTION_LIVE_INTERVAL);
+        drawLiveReflection();
+      }
+    }
+    startLive();
+  }
+
+  function startLive() {
+    if (liveRafId !== null || reducedMotion ||
+        typeof window.requestAnimationFrame !== 'function') return;
+    liveRafId = window.requestAnimationFrame(liveTick);
+  }
+
+  function captureReflection() {
+    reflectionTimer = null;
+    if (reducedMotion || reflectionFailed || !ensureLayers() || !reflectionContext) return;
+    var source = findSource();
+    if (!source || !source.width || !source.height) {
+      retryReflection();
+      return;
+    }
+
+    var scale = Math.min(1, REFLECTION_MAX_WIDTH / source.width);
+    var sampleWidth = Math.max(1, Math.round(source.width * scale));
+    var sampleHeight = Math.max(1, Math.round(source.height * scale));
+    if (!ensureSample(sampleWidth, sampleHeight)) {
+      failReflection();
+      return;
+    }
+
+    var wrapperRect = wrapper.getBoundingClientRect ? wrapper.getBoundingClientRect() : null;
+    // Use layout metrics, not getBoundingClientRect(): the carousel applies a
+    // temporary rotate/scale to the character container during a switch.
+    var displayWidth = Math.max(1, source.offsetWidth ||
+      wrapper.offsetWidth || (wrapperRect && wrapperRect.width) || sampleWidth);
+    var displayHeight = Math.max(1, source.offsetHeight ||
+      wrapper.offsetHeight || (wrapperRect && wrapperRect.height) || sampleHeight);
+    var sourceLeft = source.offsetLeft || 0;
+    var sourceTop = source.offsetTop || 0;
+
+    try {
+      sampleContext.clearRect(0, 0, sampleWidth, sampleHeight);
+      sampleContext.drawImage(source, 0, 0, sampleWidth, sampleHeight);
+    } catch (e) {
+      failReflection();
+      return;
+    }
+
+    var foot = findFootRow(sampleContext, sampleWidth, sampleHeight);
+    if (!foot) {
+      retryReflection();
+      return;
+    }
+    var stripHeight = Math.max(1, Math.min(foot, Math.round(sampleHeight * REFLECTION_STRIP)));
+    if (reflection.width !== sampleWidth || reflection.height !== stripHeight) {
+      reflection.width = sampleWidth;
+      reflection.height = stripHeight;
+    }
+    try {
+      reflectionContext.clearRect(0, 0, sampleWidth, stripHeight);
+      reflectionContext.drawImage(
+        sample,
+        0, foot - stripHeight, sampleWidth, stripHeight,
+        0, 0, sampleWidth, stripHeight
+      );
+    } catch (e) {
+      failReflection();
+      return;
+    }
+
+    var footNorm = foot / sampleHeight;
+    var stripNorm = stripHeight / sampleHeight;
+    reflection.style.left = sourceLeft + 'px';
+    reflection.style.width = displayWidth + 'px';
+    reflection.style.height = displayHeight * stripNorm + 'px';
+    reflection.style.top = sourceTop + displayHeight * (footNorm - stripNorm) + 'px';
+    liveSource = source;
+    liveFootNorm = footNorm;
+    liveStripNorm = stripNorm;
+    reflectionAttempts = 0;
+  }
+
+  function scheduleReflection() {
+    if (reducedMotion || !ensureLayers()) return;
+    var source = findSource();
+    if (!source) return;
+    if (reflectionTimer !== null) clearTimeout(reflectionTimer);
+    reflectionAttempts = 0;
+    reflectionFailed = false;
+    reflectionTimer = setTimeout(captureReflection, REFLECTION_DELAY);
+  }
+
+  function bindCharacterEntry() {
+    var enter = window.__bd2CarouselEnter;
+    if (typeof enter !== 'function' || enter.__bd2StageDecoration) return;
+    var wrapped = function () {
+      var result = enter.apply(this, arguments);
+      scheduleReflection();
+      return result;
+    };
+    wrapped.__bd2StageDecoration = true;
+    window.__bd2CarouselEnter = wrapped;
+  }
+
+  function checkSource() {
+    if (!ensureLayers()) return;
+    bindCharacterEntry();
+    var source = findSource();
+    if (source && source !== lastSource) {
+      lastSource = source;
+      scheduleReflection();
+    }
+  }
+
+  ensureLayers();
+  checkSource();
+  startLive();
+  window.addEventListener('resize', scheduleReflection);
+  if (typeof MutationObserver !== 'undefined' && document.documentElement) {
+    var observer = new MutationObserver(checkSource);
+    observer.observe(document.documentElement, { childList: true, subtree: true });
+  }
+})();

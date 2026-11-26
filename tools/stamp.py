@@ -8,7 +8,10 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 CUSTOM = ROOT / "custom"
 TEMPLATE = ROOT / "templates" / "index.html"
 
-ASSETS = ["bd2-data.js", "bd2-bg-theme.js", "bd2-fav-random.js", "bd2-carousel.js", "bd2-fps.js"]
+ASSETS = [
+    "bd2-data.js", "bd2-bg-theme.js", "bd2-fav-random.js", "bd2-carousel.js", "bd2-fps.js",
+    "bd2-now-playing.js", "bd2-audio-spectrum.js", "bd2-stage-decoration.js",
+]
 
 def main():
     for name in ASSETS:

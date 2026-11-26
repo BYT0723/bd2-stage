@@ -1,0 +1,126 @@
+"""Wallpaper Engine audio-spectrum behavior via a small fake host and canvas."""
+import json
+import pathlib
+import subprocess
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+SCRIPT = ROOT / "custom" / "bd2-audio-spectrum.js"
+
+HARNESS = r"""
+const fs = require('fs');
+const vm = require('vm');
+const source = fs.readFileSync(process.argv[1], 'utf8');
+
+function host(withApi) {
+  const calls = { registrations: 0, bars: [], listener: null, events: {} };
+  const ctx = {
+    clearRect() { this.bars.length = 0; },
+    beginPath() {},
+    moveTo() {},
+    lineTo() {},
+    stroke() {},
+    setTransform() {},
+    fillRect(x, y, w, h) { this.bars.push({ x, y, w, h }); },
+    bars: calls.bars
+  };
+  const canvas = {
+    width: 0, height: 0, style: {}, setAttribute() {},
+    getContext() { return ctx; }
+  };
+  const body = {
+    children: [],
+    appendChild(node) { this.children.push(node); }
+  };
+  const wrapper = {
+    children: [],
+    appendChild(node) { this.children.push(node); node.parentElement = this; },
+    removeChild(node) { this.children = this.children.filter((child) => child !== node); }
+  };
+  const slot = {
+    children: [], clientWidth: 300, clientHeight: 30, style: { display: 'none' },
+    rect: { width: 300, height: 30 },
+    getBoundingClientRect() { return this.rect; },
+    appendChild(node) { this.children.push(node); node.parentElement = this; },
+    removeChild(node) { this.children = this.children.filter((child) => child !== node); }
+  };
+  const card = { parentElement: null };
+  card.appendChild = function (node) { node.parentElement = this; };
+  card.appendChild(slot);
+  const document = {
+    body,
+    head: { appendChild() {} },
+    createElement(tag) { return tag === 'canvas' ? canvas : { textContent: '' }; },
+    getElementById() { return null; },
+    querySelector(selector) {
+      if (selector === '.bd2-bg-layer') return { parentElement: wrapper };
+      if (selector === '.bd2-audio-spectrum-slot') return slot;
+      return null;
+    }
+  };
+  const window = {
+    innerWidth: 1280, innerHeight: 720, devicePixelRatio: 1,
+    addEventListener(name, callback) { calls.events[name] = callback; },
+  };
+  if (withApi) {
+    window.wallpaperRegisterAudioListener = (callback) => {
+      calls.registrations++;
+      calls.listener = callback;
+    };
+  }
+  const sandbox = { window, document, console };
+  vm.createContext(sandbox);
+  return { calls, ctx, canvas, body, wrapper, slot, sandbox };
+}
+
+const supported = host(true);
+vm.runInContext(source, supported.sandbox);
+vm.runInContext(source, supported.sandbox);
+const samples = new Array(128).fill(0);
+samples[0] = 0.8;
+samples[64] = 0.3;
+supported.calls.listener(samples);
+const valid = {
+  registrations: supported.calls.registrations,
+  bars: supported.ctx.bars.length,
+  firstHeight: supported.ctx.bars[0] && supported.ctx.bars[0].h,
+  canvasCount: supported.slot.children.filter((node) => node === supported.canvas).length,
+  stageCanvasCount: supported.wrapper.children.filter((node) => node === supported.canvas).length,
+  canvasWidth: supported.canvas.width,
+  slotDisplay: supported.slot.style.display
+};
+let malformedSafe = true;
+try { supported.calls.listener([0.5]); } catch (_) { malformedSafe = false; }
+supported.slot.rect.width = 180;
+supported.calls.events.resize();
+const resizedWidth = supported.canvas.width;
+
+const unsupported = host(false);
+vm.runInContext(source, unsupported.sandbox);
+console.log(JSON.stringify({
+  valid,
+  resizedWidth,
+  malformedSafe,
+  unsupportedCanvasCount: unsupported.wrapper.children.filter((node) => node === unsupported.canvas).length
+}));
+"""
+
+
+def test_audio_spectrum_contract():
+    assert SCRIPT.exists(), "missing custom audio spectrum module"
+    result = subprocess.run(
+        ["node", "-e", HARNESS, str(SCRIPT)],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    data = json.loads(result.stdout)
+    assert data["valid"]["registrations"] == 1, "WE audio listener must register once"
+    assert data["valid"]["bars"] == 64, "stereo input must produce 64 frequency bars"
+    assert data["valid"]["firstHeight"] > 0, "both channel samples must affect the spectrum"
+    assert data["valid"]["canvasCount"] == 1, "duplicate script evaluation must not add canvases"
+    assert data["valid"]["stageCanvasCount"] == 0, "spectrum must not be a stage-wide overlay"
+    assert data["valid"]["canvasWidth"] <= 300, "canvas backing width must follow the card slot"
+    assert data["valid"]["slotDisplay"] == "block", "valid audio should reveal the integrated spectrum row"
+    assert data["resizedWidth"] <= 180, "canvas must resize with the compact media slot"
+    assert data["malformedSafe"], "malformed host audio must not throw"
+    assert data["unsupportedCanvasCount"] == 0, "unsupported hosts must not show fake spectrum"

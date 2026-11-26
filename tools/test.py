@@ -8,6 +8,10 @@ import tests.test_carousel as carousel
 import tests.test_fav_random as fav
 import tests.test_fps_mode as fps
 import tests.test_full as full
+import tests.test_audio_spectrum as audio_spectrum
+import tests.test_now_playing as now_playing
+import tests.test_stage_decoration as stage_decoration
+import tests.test_custom_script_pipeline as script_pipeline
 
 CASES = [
     carousel.test_script_contract,
@@ -34,6 +38,10 @@ CASES = [
     full.test_webgl_context_reuse,
     full.test_memory_patches,
     full.test_camera_resize_fix,
+    audio_spectrum.test_audio_spectrum_contract,
+    now_playing.test_now_playing_contract,
+    stage_decoration.test_stage_decoration_contract,
+    script_pipeline.test_custom_script_pipeline_contract,
 ]
 
 def main():

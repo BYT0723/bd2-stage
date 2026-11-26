@@ -18,6 +18,21 @@ Brown Dust 2 Live2D 壁纸：234 个角色全本地加载，支持收藏 / 随�
 - 语音按需加载 + 3 路复用，不再换人堆积 Audio 元素
 - 帧率：活动 / 静止两档（30 / 60 / 跟随刷新率），默认跟随显示器；设成 60 / 30 可在不影响手感的前提下省电
 - 显存：2D 渲染用不到的 MSAA / 深度缓冲全部关闭，图层高亮画布按需创建；2560×1440 下比旧版少占约 150–180MB（780M 核显实测）
+- Wallpaper Engine：媒体卡片内嵌粉色频谱；读取当前媒体标题、艺人和封面，并显示本地时钟（默认关闭，属性里开启）
+- 舞台装饰：稀疏飘落花瓣和贴住脚底的 30fps 低分辨率角色倒影；系统减少动效时关闭动态装饰
+
+### Wallpaper Engine 音频与媒体
+
+频谱、曲目信息和封面使用 Wallpaper Engine Web 壁纸 API：
+`wallpaperRegisterAudioListener`、`wallpaperRegisterMediaPropertiesListener` 和
+`wallpaperRegisterMediaThumbnailListener`。
+频谱显示在媒体卡片底部，宽度跟随卡片，不再横跨整个屏幕。
+媒体卡片和时钟默认不显示；在 Wallpaper Engine 属性面板把「媒体卡片与时钟 (Media HUD)」设为「显示 (On)」即可。
+浏览器和 xwallpaper 不提供这些宿主 API，因此不会伪造频谱或歌曲信息；HUD 默认隐藏，舞台装饰仍可用。
+媒体字段和封面由当前 Windows 媒体会话提供，可能缺失。封面只接受内嵌图片数据，不会发起外部图片请求。
+
+- [Audio visualization API](https://github.com/wallpaper-engine-team/wallpaper-engine-docs/blob/master/docs/en/web/audio/visualizer.md)
+- [Media properties and thumbnail API](https://github.com/wallpaper-engine-team/wallpaper-engine-docs/blob/master/docs/en/web/audio/media.md)
 
 ## 背景（配套壁纸）
 
