@@ -30,6 +30,7 @@
   var liveRafId = null;
   var lastLiveAt = 0;
   var reducedMotion = false;
+  var petalsEnabled = false;
 
   try {
     reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -76,6 +77,7 @@
   }
 
   function makePetals() {
+    if (petals || reducedMotion || !petalsEnabled) return;
     petals = document.createElement('div');
     petals.className = 'bd2-stage-petals';
     petals.setAttribute('aria-hidden', 'true');
@@ -108,17 +110,30 @@
     wrapper.appendChild(reflection);
   }
 
+  function syncPetals() {
+    if (!wrapper) return;
+    if (petalsEnabled && !reducedMotion) {
+      if (!petals || petals.parentElement !== wrapper) {
+        petals = null;
+        makePetals();
+      }
+      return;
+    }
+    remove(petals);
+    petals = null;
+  }
+
   function ensureLayers() {
     var nextWrapper = findWrapper();
     if (!nextWrapper) return false;
-    if (wrapper === nextWrapper && layersReady &&
-        (!petals || petals.parentElement === wrapper)) {
+    if (wrapper === nextWrapper && layersReady) {
       if (!reducedMotion && (!reflection || reflection.parentElement !== wrapper)) {
         reflection = null;
         reflectionContext = null;
         liveSource = null;
         makeReflection();
       }
+      syncPetals();
       return true;
     }
 
@@ -342,6 +357,27 @@
     window.__bd2CarouselEnter = wrapped;
   }
 
+  function petalsValue(prop) {
+    var value = prop && typeof prop === 'object' ? prop.value : prop;
+    if (value === true) return true;
+    var text = String(value == null ? '' : value).trim().toLowerCase();
+    return text === 'on' || text === 'true' || text === '1' || text === 'show';
+  }
+
+  function bindPetalsProperty() {
+    var listener = window.wallpaperPropertyListener =
+      window.wallpaperPropertyListener || {};
+    var previous = listener.applyUserProperties;
+    listener.applyUserProperties = function (props) {
+      if (typeof previous === 'function') {
+        try { previous(props); } catch (e) {}
+      }
+      if (!props || !Object.prototype.hasOwnProperty.call(props, 'petals')) return;
+      petalsEnabled = petalsValue(props.petals);
+      ensureLayers();
+    };
+  }
+
   function checkSource() {
     if (!ensureLayers()) return;
     bindCharacterEntry();
@@ -354,6 +390,7 @@
 
   ensureLayers();
   checkSource();
+  bindPetalsProperty();
   startLive();
   window.addEventListener('resize', scheduleReflection);
   if (typeof MutationObserver !== 'undefined' && document.documentElement) {

@@ -221,6 +221,23 @@
 				"text": "媒体卡片与时钟 (Media HUD)",
 				"type": "combo",
 				"value": "off"
+			},
+			"petals": {
+				"index": 23,
+				"options": [
+					{
+						"label": "关闭 (Off)",
+						"value": "off"
+					},
+					{
+						"label": "开启 (On)",
+						"value": "on"
+					}
+				],
+				"order": 123,
+				"text": "花瓣 (Petals)",
+				"type": "combo",
+				"value": "off"
 			}
 		}
 	},

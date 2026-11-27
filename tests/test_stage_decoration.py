@@ -20,7 +20,7 @@ const DISPLAY_H = 720;
 function host(reduced, failCopy) {
   const calls = {
     copies: 0, contexts: 0, reads: 0, timers: [], rafs: [], events: {}, enters: 0,
-    blank: false, observer: null
+    userProps: [], blank: false, observer: null
   };
   function node(tag, className) {
     return {
@@ -98,6 +98,9 @@ function host(reduced, failCopy) {
   };
   const window = {
     matchMedia() { return { matches: reduced }; },
+    wallpaperPropertyListener: {
+      applyUserProperties(props) { calls.userProps.push(props); }
+    },
     __bd2CarouselEnter() { calls.enters++; },
     requestAnimationFrame(callback) {
       calls.rafs.push(callback);
@@ -168,6 +171,23 @@ const normalResult = {
   expectedFoot,
   style: normal.head.children.find((item) => item.id === 'bd2-stage-decoration-style').textContent
 };
+const petalsDefault = count(normal.wrapper, 'bd2-stage-petal');
+normal.sandbox.window.wallpaperPropertyListener.applyUserProperties({
+  petals: { value: 'on' }
+});
+const petalsOn = {
+  layers: count(normal.wrapper, 'bd2-stage-petals'),
+  petals: count(normal.wrapper, 'bd2-stage-petal'),
+  chained: normal.calls.userProps.length
+};
+normal.sandbox.window.wallpaperPropertyListener.applyUserProperties({
+  petals: { value: 'off' }
+});
+const petalsOff = {
+  layers: count(normal.wrapper, 'bd2-stage-petals'),
+  petals: count(normal.wrapper, 'bd2-stage-petal')
+};
+const reflectionAfterToggle = count(normal.wrapper, 'bd2-stage-reflection');
 normal.flushTimers();
 normal.calls.blank = true;
 reflection.style.top = '';
@@ -195,17 +215,30 @@ const reducedResult = {
   reflections: count(reduced.wrapper, 'bd2-stage-reflection'),
   copies: reduced.calls.copies
 };
+reduced.sandbox.window.wallpaperPropertyListener.applyUserProperties({
+  petals: { value: 'on' }
+});
+const reducedPetalsOn = {
+  layers: count(reduced.wrapper, 'bd2-stage-petals'),
+  petals: count(reduced.wrapper, 'bd2-stage-petal'),
+  reflections: count(reduced.wrapper, 'bd2-stage-reflection')
+};
 const failedCopy = host(false, true);
 vm.runInContext(source, failedCopy.sandbox);
 failedCopy.flushTimers();
 console.log(JSON.stringify({
   normal: normalResult,
+  petalsDefault,
+  petalsOn,
+  petalsOff,
+  reflectionAfterToggle,
   retryScheduled,
   recoveredHeight,
   liveCopies,
   liveReads,
   liveRafsPending,
   reduced: reducedResult,
+  reducedPetalsOn,
   reducedRafs: reduced.calls.rafs.length,
   failedCopyReflection: count(failedCopy.wrapper, 'bd2-stage-reflection')
 }));
@@ -224,7 +257,14 @@ def test_stage_decoration_contract():
     assert data["normal"]["floor"] == 0, "bottom floor rings must not be rendered"
     assert ".bd2-stage-floor" not in data["normal"]["style"], \
         "floor-ring CSS must be removed from the decoration layer"
-    assert data["normal"]["petals"] >= 6, "normal motion should add sparse petals"
+    assert data["normal"]["petals"] == 0, "petals must be off by default"
+    assert data["petalsDefault"] == 0, "no petal element should mount before the property event"
+    assert data["petalsOn"] == {"layers": 1, "petals": 9, "chained": 1}, \
+        "petals=on must mount one layer with 9 petals and chain the previous property handler"
+    assert data["petalsOff"] == {"layers": 0, "petals": 0}, \
+        "petals=off must remove the whole petal layer"
+    assert data["reflectionAfterToggle"] == 1, \
+        "toggling petals must not remove the reflection"
     assert data["normal"]["reflections"] == 1, "stage should have one reflection layer"
     assert data["normal"]["copies"] == 6, \
         "each of the three captures should copy source to sample and sample to strip"
@@ -254,4 +294,6 @@ def test_stage_decoration_contract():
     assert data["reducedRafs"] == 0, "reduced-motion mode must not schedule live drawing"
     assert data["reduced"] == {"floor": 0, "petals": 0, "reflections": 0, "copies": 0}, \
         "reduced-motion mode should disable moving decoration"
+    assert data["reducedPetalsOn"] == {"layers": 0, "petals": 0, "reflections": 0}, \
+        "reduced motion must stay petal-free even with petals=on"
     assert data["failedCopyReflection"] == 0, "failed canvas copies must fail closed"

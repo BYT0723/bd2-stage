@@ -2,7 +2,7 @@
 
 ## Objective
 
-Extend the existing spotlight stage with the reference image's subtle floating pink petals and a restrained character reflection. Reuse existing character and lighting layers; do not replace the stage or change character behavior.
+Extend the existing spotlight stage with the reference image's subtle floating pink petals and a restrained character reflection. Reuse existing character and lighting layers; do not replace the stage or change character behavior. Petals are opt-in: the `petals` Wallpaper Engine property defaults to `off`.
 
 ## Tech Stack
 
@@ -10,6 +10,7 @@ Extend the existing spotlight stage with the reference image's subtle floating p
 - Existing `.bd2-bg-layer`, viewer wrapper, Spine canvas, ground shadow, and foreground-light stacking.
 - Recalculate reflection geometry only at initial mount, character entry, or viewport resize; cap the reflection backing width at 960px. Redraw the live strip at 15fps; see `SPEC-live-reflection.md` and `SPEC-reflection-fps-15.md`.
 - The reflection is a cropped lower-leg strip anchored to the detected foot line; see `SPEC-reflection-anchor.md`.
+- Petals mount only when the `petals` property is `on` and motion is allowed; see `SPEC-petals-default-off.md`.
 
 ## Commands
 
@@ -46,7 +47,7 @@ Use a self-contained IIFE and existing custom-script conventions. Keep DOM work 
 
 ## Success Criteria
 
-1. Petals drift subtly, with no interaction interception and reduced-motion support.
+1. Petals are absent by default and, when `petals=on`, drift subtly with no interaction interception; reduced motion stays petal-free.
 2. No bottom floor rings are rendered; the existing background ground/light pool remains visible.
 3. Reflection is a subtle lower-leg strip whose waterline sits on the measured foot line; geometry updates on mount/entry/resize and content redraws at 15fps.
 4. Character selection, animation, hit testing, existing lights, and ground shadow remain functional.
