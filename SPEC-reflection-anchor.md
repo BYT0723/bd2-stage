@@ -20,7 +20,7 @@ The current reflection is a full-screen canvas flipped around a fixed point at 9
 - Position the strip so its bottom edge sits on the foot line, then flip it with `transform-origin: 50% 100%`.
 - Use untransformed layout metrics (`offsetWidth/Height/Left/Top`) for the source geometry, not `getBoundingClientRect()`: the carousel rotates/scales the character container while switching, and transformed rects push the reflection off-screen.
 - The reflection extends downward from the foot line and is clipped by the existing viewer overflow.
-- Recalculate geometry on initial mount, character entry, source replacement, and resize; redraw the strip at 15fps without per-frame alpha sampling (see `SPEC-live-reflection.md` and `SPEC-reflection-fps-15.md`).
+- Recalculate geometry on initial mount, character entry, source replacement, and resize; redraw the strip at 15/30/60fps (default 30) without per-frame alpha sampling (see `SPEC-live-reflection.md` and `SPEC-reflection-fps-property.md`).
 - If a switch captures a blank canvas before the new character draws, retry up to 12 times at 160ms instead of leaving an empty reflection.
 - Keep reduced-motion and copy-failure behavior unchanged.
 
@@ -36,5 +36,5 @@ The current reflection is a full-screen canvas flipped around a fixed point at 9
 ## Boundaries
 
 - Always: use a downscaled snapshot; read alpha once per capture; keep the reflection non-interactive and below the character.
-- Ask first: changing reflection opacity, strip height, or raising the live rate above 15fps.
+- Ask first: changing reflection opacity, strip height, or adding a rate option outside 15/30/60.
 - Never: sample the WebGL canvas every frame, modify the upstream viewer bundle, or change the stage background.

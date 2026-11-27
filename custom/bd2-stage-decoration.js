@@ -11,8 +11,10 @@
   var REFLECTION_STRIP = 0.18;
   var REFLECTION_RETRIES = 12;
   var REFLECTION_RETRY_DELAY = 160;
-  var REFLECTION_LIVE_FPS = 15;
-  var REFLECTION_LIVE_INTERVAL = 1000 / REFLECTION_LIVE_FPS;
+  var REFLECTION_DEFAULT_FPS = 30;
+  var REFLECTION_FPS_TOLERANCE = 1;
+  var reflectionFps = REFLECTION_DEFAULT_FPS;
+  var reflectionInterval = 1000 / reflectionFps;
   var wrapper = null;
   var layersReady = false;
   var petals = null;
@@ -252,8 +254,13 @@
         (!document.visibilityState || document.visibilityState !== 'hidden')) {
       if (!lastLiveAt || t - lastLiveAt > 1000) lastLiveAt = t;
       var elapsed = t - lastLiveAt;
-      if (elapsed >= REFLECTION_LIVE_INTERVAL) {
-        lastLiveAt = t - (elapsed % REFLECTION_LIVE_INTERVAL);
+      if (elapsed >= reflectionInterval - REFLECTION_FPS_TOLERANCE) {
+        // Advance the anchor by whole intervals; using `elapsed % interval` here
+        // would under-advance when the 1ms tolerance lets a draw happen early,
+        // which doubled the draw rate at every setting.
+        lastLiveAt += Math.floor(
+          (elapsed + REFLECTION_FPS_TOLERANCE) / reflectionInterval
+        ) * reflectionInterval;
         drawLiveReflection();
       }
     }
@@ -364,7 +371,19 @@
     return text === 'on' || text === 'true' || text === '1' || text === 'show';
   }
 
-  function bindPetalsProperty() {
+  function reflectionFpsValue(prop) {
+    var raw = prop && typeof prop === 'object' ? prop.value : prop;
+    var fps = Number(raw);
+    return fps === 15 || fps === 30 || fps === 60 ? fps : REFLECTION_DEFAULT_FPS;
+  }
+
+  function applyReflectionFps(prop) {
+    reflectionFps = reflectionFpsValue(prop);
+    reflectionInterval = 1000 / reflectionFps;
+    lastLiveAt = 0;
+  }
+
+  function bindProperties() {
     var listener = window.wallpaperPropertyListener =
       window.wallpaperPropertyListener || {};
     var previous = listener.applyUserProperties;
@@ -372,9 +391,14 @@
       if (typeof previous === 'function') {
         try { previous(props); } catch (e) {}
       }
-      if (!props || !Object.prototype.hasOwnProperty.call(props, 'petals')) return;
-      petalsEnabled = petalsValue(props.petals);
-      ensureLayers();
+      if (!props) return;
+      if (Object.prototype.hasOwnProperty.call(props, 'petals')) {
+        petalsEnabled = petalsValue(props.petals);
+        ensureLayers();
+      }
+      if (Object.prototype.hasOwnProperty.call(props, 'reflectionFps')) {
+        applyReflectionFps(props.reflectionFps);
+      }
     };
   }
 
@@ -390,7 +414,7 @@
 
   ensureLayers();
   checkSource();
-  bindPetalsProperty();
+  bindProperties();
   startLive();
   window.addEventListener('resize', scheduleReflection);
   if (typeof MutationObserver !== 'undefined' && document.documentElement) {

@@ -8,7 +8,7 @@ Extend the existing spotlight stage with the reference image's subtle floating p
 
 - Vanilla classic JavaScript, CSS, and Canvas 2D; no dependencies.
 - Existing `.bd2-bg-layer`, viewer wrapper, Spine canvas, ground shadow, and foreground-light stacking.
-- Recalculate reflection geometry only at initial mount, character entry, or viewport resize; cap the reflection backing width at 960px. Redraw the live strip at 15fps; see `SPEC-live-reflection.md` and `SPEC-reflection-fps-15.md`.
+- Recalculate reflection geometry only at initial mount, character entry, or viewport resize; cap the reflection backing width at 960px. Redraw the live strip at 30fps by default, selectable 15/30/60 via the `reflectionFps` property; see `SPEC-live-reflection.md` and `SPEC-reflection-fps-property.md`.
 - The reflection is a cropped lower-leg strip anchored to the detected foot line; see `SPEC-reflection-anchor.md`.
 - Petals mount only when the `petals` property is `on` and motion is allowed; see `SPEC-petals-default-off.md`.
 
@@ -49,7 +49,7 @@ Use a self-contained IIFE and existing custom-script conventions. Keep DOM work 
 
 1. Petals are absent by default and, when `petals=on`, drift subtly with no interaction interception; reduced motion stays petal-free.
 2. No bottom floor rings are rendered; the existing background ground/light pool remains visible.
-3. Reflection is a subtle lower-leg strip whose waterline sits on the measured foot line; geometry updates on mount/entry/resize and content redraws at 15fps.
+3. Reflection is a subtle lower-leg strip whose waterline sits on the measured foot line; geometry updates on mount/entry/resize and content redraws at 15/30/60fps (default 30).
 4. Character selection, animation, hit testing, existing lights, and ground shadow remain functional.
 5. `python3 tools/test.py`, `python3 tools/verify.py`, and `python3 tools/smoke.py` pass.
 

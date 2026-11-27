@@ -199,10 +199,33 @@ normal.calls.blank = false;
 normal.flushTimers();
 const recoveredHeight = parseFloat(reflection.style.height);
 
-const liveBeforeCopies = normal.calls.copies;
 const liveBeforeReads = normal.calls.reads;
-for (let t = 0; t <= 1000; t += 16) normal.tickRaf(t);
-const liveCopies = normal.calls.copies - liveBeforeCopies;
+const FRAME_STEPS = [16.6, 16.5, 16.8, 16.4, 16.9, 16.7];
+function reflectionCopiesForSecond(start) {
+  const before = normal.calls.copies;
+  let t = start;
+  for (let i = 0; i < 60; i++) {
+    t += FRAME_STEPS[i % FRAME_STEPS.length];
+    normal.tickRaf(t);
+  }
+  return normal.calls.copies - before;
+}
+function applyReflectionFps(value) {
+  const before = normal.calls.userProps.length;
+  normal.sandbox.window.wallpaperPropertyListener.applyUserProperties({
+    reflectionFps: { value }
+  });
+  return normal.calls.userProps.length - before;
+}
+const liveCopies = reflectionCopiesForSecond(0);
+applyReflectionFps('15');
+const liveCopies15 = reflectionCopiesForSecond(1100);
+applyReflectionFps('30');
+const liveCopies30 = reflectionCopiesForSecond(2200);
+applyReflectionFps('60');
+const liveCopies60 = reflectionCopiesForSecond(3300);
+const invalidChained = applyReflectionFps('42');
+const liveCopiesInvalid = reflectionCopiesForSecond(4400);
 const liveReads = normal.calls.reads - liveBeforeReads;
 const liveRafsPending = normal.calls.rafs.length;
 
@@ -235,6 +258,11 @@ console.log(JSON.stringify({
   retryScheduled,
   recoveredHeight,
   liveCopies,
+  liveCopies15,
+  liveCopies30,
+  liveCopies60,
+  liveCopiesInvalid,
+  invalidChained,
   liveReads,
   liveRafsPending,
   reduced: reducedResult,
@@ -287,8 +315,18 @@ def test_stage_decoration_contract():
         "a blank frame during character switch should schedule a retry"
     assert data["recoveredHeight"] > 0, \
         "reflection should recover after the new character renders"
-    assert 14 <= data["liveCopies"] <= 16, \
-        "15fps live loop should redraw the reflection about 15 times per second"
+    assert 28 <= data["liveCopies"] <= 32, \
+        "default reflection rate should be 30fps"
+    assert 14 <= data["liveCopies15"] <= 16, \
+        "reflectionFps=15 should redraw about 15 times per second"
+    assert 28 <= data["liveCopies30"] <= 32, \
+        "reflectionFps=30 should redraw about 30 times per second"
+    assert 56 <= data["liveCopies60"] <= 63, \
+        "reflectionFps=60 should redraw about 60 times per second"
+    assert data["liveCopiesInvalid"] == data["liveCopies30"], \
+        "an invalid reflectionFps value should fall back to 30fps"
+    assert data["invalidChained"] == 1, \
+        "the reflectionFps handler must chain the previous property handler"
     assert data["liveReads"] == 0, "live redraw must not read alpha per frame"
     assert data["liveRafsPending"] == 1, "live loop should keep one rAF pending"
     assert data["reducedRafs"] == 0, "reduced-motion mode must not schedule live drawing"

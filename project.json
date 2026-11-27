@@ -238,6 +238,27 @@
 				"text": "花瓣 (Petals)",
 				"type": "combo",
 				"value": "off"
+			},
+			"reflectionFps": {
+				"index": 24,
+				"options": [
+					{
+						"label": "15 fps",
+						"value": "15"
+					},
+					{
+						"label": "30 fps",
+						"value": "30"
+					},
+					{
+						"label": "60 fps",
+						"value": "60"
+					}
+				],
+				"order": 124,
+				"text": "倒影帧率 (Reflection FPS)",
+				"type": "combo",
+				"value": "30"
 			}
 		}
 	},
