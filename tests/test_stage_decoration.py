@@ -181,12 +181,7 @@ const recoveredHeight = parseFloat(reflection.style.height);
 
 const liveBeforeCopies = normal.calls.copies;
 const liveBeforeReads = normal.calls.reads;
-normal.tickRaf(0);
-normal.tickRaf(16);
-normal.tickRaf(33);
-normal.tickRaf(50);
-normal.tickRaf(67);
-normal.tickRaf(84);
+for (let t = 0; t <= 1000; t += 16) normal.tickRaf(t);
 const liveCopies = normal.calls.copies - liveBeforeCopies;
 const liveReads = normal.calls.reads - liveBeforeReads;
 const liveRafsPending = normal.calls.rafs.length;
@@ -252,7 +247,8 @@ def test_stage_decoration_contract():
         "a blank frame during character switch should schedule a retry"
     assert data["recoveredHeight"] > 0, \
         "reflection should recover after the new character renders"
-    assert data["liveCopies"] >= 2, "30fps live loop should redraw the reflection"
+    assert 14 <= data["liveCopies"] <= 16, \
+        "15fps live loop should redraw the reflection about 15 times per second"
     assert data["liveReads"] == 0, "live redraw must not read alpha per frame"
     assert data["liveRafsPending"] == 1, "live loop should keep one rAF pending"
     assert data["reducedRafs"] == 0, "reduced-motion mode must not schedule live drawing"

@@ -11,7 +11,7 @@
   var REFLECTION_STRIP = 0.18;
   var REFLECTION_RETRIES = 12;
   var REFLECTION_RETRY_DELAY = 160;
-  var REFLECTION_LIVE_FPS = 30;
+  var REFLECTION_LIVE_FPS = 15;
   var REFLECTION_LIVE_INTERVAL = 1000 / REFLECTION_LIVE_FPS;
   var wrapper = null;
   var layersReady = false;

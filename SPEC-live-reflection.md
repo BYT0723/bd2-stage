@@ -1,6 +1,6 @@
 # Spec Delta: 30fps Live Reflection
 
-Status: implemented
+Status: implemented (frame rate superseded by `SPEC-reflection-fps-15.md`: 15fps)
 
 ## Objective
 
