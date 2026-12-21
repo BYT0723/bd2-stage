@@ -31,6 +31,17 @@ def main():
             bad.append(f["path"])
     assert not bad, f"manifest 校验失败 {len(bad)} 个: {bad[:8]}"
 
+    missing_pages = []
+    for atlas in sorted((ASSETS / "spines").rglob("*.atlas")):
+        for raw in atlas.read_text(errors="ignore").splitlines():
+            page = raw.strip()
+            if (not page or raw[:1].isspace() or ":" in page
+                    or not page.lower().endswith((".png", ".webp"))):
+                continue
+            if not (atlas.parent / page).is_file():
+                missing_pages.append(f"{atlas.relative_to(ASSETS)} -> {page}")
+    assert not missing_pages, f"atlas 贴图页缺失 {len(missing_pages)}: {missing_pages[:8]}"
+
     n_files = len([p for p in ASSETS.rglob("*") if p.is_file()
                    and p.parent.name != "." and (p.parent.parent.name in ("spines", "audios"))])
     print(f"assets: spines={tree(ASSETS / 'spines')[0]} audios={tree(ASSETS / 'audios')[0]} files={n_files}")

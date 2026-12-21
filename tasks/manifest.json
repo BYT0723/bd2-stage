@@ -1,6 +1,6 @@
 {
  "characters": 234,
- "file_count": 1956,
+ "file_count": 1959,
  "files": [
   {
    "path": "spines/000001/npc000001.skel",
@@ -2836,6 +2836,11 @@
    "path": "spines/003403/char003403.png",
    "size": 1219962,
    "sha256": "7c62f989be220d31fe5ba814f1e0dfebe0981b4613a8919389d325a8e47f9d2e"
+  },
+  {
+   "path": "spines/003403/char003403_2.png",
+   "size": 32888,
+   "sha256": "e5ed5d020e97b7f5e942c9a1d82c3daaf9d40897698a0b8c11713286930c91d1"
   },
   {
    "path": "audios/003403/JP/Char003403_BattleReady_1.webm",
@@ -9781,9 +9786,19 @@
    "path": "spines/minigame1/RhythmHitAnim.png",
    "size": 2790949,
    "sha256": "28022561282069b1c2b9a6c59086e7bb37ea4333ceeea273a794b593db0bb2c2"
+  },
+  {
+   "path": "spines/minigame1/RhythmHitAnim_2.png",
+   "size": 2423743,
+   "sha256": "9b192773f0ef3fd839bf79f3ec9f94a9a924220e24d46c6be4fd8d33ad4433cf"
+  },
+  {
+   "path": "spines/minigame1/RhythmHitAnim_3.png",
+   "size": 1637512,
+   "sha256": "aaa7146deedc9d0264bff8eb992a7e104b74dfea40d1149cf1ab03fce1991501"
   }
  ],
- "total_bytes": 536602922,
+ "total_bytes": 540697065,
  "missing": [],
  "upstream": "Jelosus2/BD2-L2D-Viewer@main",
  "spine_audio_maps": {

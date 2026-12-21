@@ -51,6 +51,37 @@ def sha256_file(p, chunk=1 << 20):
             h.update(b)
     return h.hexdigest()
 
+def atlas_pages(path):
+    """atlas 里声明的贴图页（顶格、以 .png/.webp 结尾的文件名）。"""
+    pages = []
+    for raw in path.read_text(errors="ignore").splitlines():
+        name = raw.strip()
+        if (not name or raw[:1].isspace() or ":" in name
+                or not name.lower().endswith((".png", ".webp"))):
+            continue
+        if name not in pages:
+            pages.append(name)
+    return pages
+
+
+def atlas_page_tasks(ids, spine_map, known):
+    """多页 atlas 的额外贴图页任务（固定三件套之外的页）。"""
+    tasks = []
+    for cid in ids:
+        spine = spine_map.get(cid, f"char{cid}")
+        d = MIRROR / "spines" / cid
+        atlas = d / f"{spine}.atlas"
+        if not atlas.exists():
+            continue
+        for page in atlas_pages(atlas):
+            rel = f"spines/{cid}/{page}"
+            if rel in known:
+                continue
+            known.add(rel)
+            tasks.append((len(tasks), rel, d / page,
+                          [f"{b}/spines/{cid}/{page}" for b in BASES]))
+    return tasks
+
 
 def load_old_manifest():
     """读旧 manifest 的 path -> (size, sha256)，命中则免读文件。"""
@@ -119,30 +150,41 @@ def main():
                     tasks.append((len(tasks), f"audios/{cid}/{lang}/{fn}",
                                   MIRROR / "audios" / cid / lang / fn,
                                   [f"{b}/audios/{cid}/{lang}/{fn}" for b in BASES]))
-    results = [None] * len(tasks)
     missing, total, changed = [], 0, 0
-    done = 0
     lock = threading.Lock()
-    def on_done(fut):
-        nonlocal done, total, changed
-        idx, rel, size, sha, was, miss = fut.result()
-        results[idx] = (rel, size, sha, was, miss)
-        with lock:
-            done += 1
-            if miss:
-                missing.append(miss)
-            else:
-                total += size
-                changed += 1 if was else 0
-            if done % 100 == 0 or done == len(tasks):
-                print(f"[{done}/{len(tasks)}] total={total/1e6:.1f}MB "
-                      f"updated={changed} missing={len(missing)}", flush=True)
-    with futures.ThreadPoolExecutor(max_workers=jobs) as ex:
-        futs = [ex.submit(process_one, t, refresh, old) for t in tasks]
-        for f in futs:
-            f.add_done_callback(on_done)
-        for f in futures.as_completed(futs):
-            f.result()
+
+    def run_batch(batch):
+        nonlocal total, changed
+        results = [None] * len(batch)
+        done = 0
+        def on_done(fut):
+            nonlocal done, total, changed
+            idx, rel, size, sha, was, miss = fut.result()
+            results[idx] = (rel, size, sha, was, miss)
+            with lock:
+                done += 1
+                if miss:
+                    missing.append(miss)
+                else:
+                    total += size
+                    changed += 1 if was else 0
+                if done % 100 == 0 or done == len(batch):
+                    print(f"[{done}/{len(batch)}] total={total/1e6:.1f}MB "
+                          f"updated={changed} missing={len(missing)}", flush=True)
+        with futures.ThreadPoolExecutor(max_workers=jobs) as ex:
+            futs = [ex.submit(process_one, t, refresh, old) for t in batch]
+            for f in futs:
+                f.add_done_callback(on_done)
+            for f in futures.as_completed(futs):
+                f.result()
+        return results
+
+    results = run_batch(tasks)
+    # 多页 atlas 的额外贴图页不在固定三件套里，按 atlas 声明补齐
+    known = {t[1] for t in tasks}
+    page_tasks = atlas_page_tasks(ids, spine_map, known)
+    if page_tasks:
+        results.extend(run_batch(page_tasks))
     files = []
     for rel, size, sha, _was, miss in results:
         if miss:

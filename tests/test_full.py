@@ -11,6 +11,44 @@ def test_manifest_complete():
     assert m["characters"] == 234, f"角色数 {m['characters']}"
     assert m["missing"] == [], f"缺失: {m['missing'][:5]}"
 
+def test_atlas_pages_present():
+    """多页 atlas 的贴图页必须全部落盘（漏页会让角色卡在 Spine logo + 在线兜底失败）。"""
+    missing = []
+    for atlas in sorted((ASSETS / "spines").rglob("*.atlas")):
+        for raw in atlas.read_text(errors="ignore").splitlines():
+            page = raw.strip()
+            if (not page or raw[:1].isspace() or ":" in page
+                    or not page.lower().endswith((".png", ".webp"))):
+                continue
+            if not (atlas.parent / page).is_file():
+                missing.append(f"{atlas.relative_to(ASSETS)} -> {page}")
+    assert not missing, f"atlas 贴图页缺失 {len(missing)}: {missing[:8]}"
+    assert "atlas 贴图页缺失" in (ROOT / "tools" / "verify.py").read_text(), \
+        "verify.py 必须校验 atlas 贴图页"
+
+def test_mirror_atlas_pages():
+    import importlib.util, tempfile
+    from unittest import mock
+    spec = importlib.util.spec_from_file_location("mirror", ROOT / "tools" / "mirror.py")
+    mirror = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mirror)
+    with tempfile.TemporaryDirectory() as td:
+        assets = pathlib.Path(td)
+        p = assets / "a.atlas"
+        p.write_text("a.png\nsize:1,1\nfilter:Linear,Linear\nregion\nb_2.png\nsize:2,2\n")
+        assert mirror.atlas_pages(p) == ["a.png", "b_2.png"]
+        d = assets / "spines" / "003403"
+        d.mkdir(parents=True)
+        (d / "char003403.atlas").write_text(
+            "char003403.png\nsize:1,1\nchar003403_2.png\nsize:2,2\n")
+        with mock.patch.object(mirror, "MIRROR", assets), \
+                mock.patch.object(mirror, "BASES", ["https://example.test/assets"]):
+            jobs = mirror.atlas_page_tasks(
+                ["003403"], {"003403": "char003403"},
+                {"spines/003403/char003403.png"})
+        assert jobs == [(0, "spines/003403/char003403_2.png", d / "char003403_2.png",
+                         ["https://example.test/assets/spines/003403/char003403_2.png"])]
+
 def test_bundle_patched():
     js = (ASSETS / "index-Dsqno3tX.js").read_text()
     assert "function T_(e){return!0}" in js, "补丁未应用"
