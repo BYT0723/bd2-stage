@@ -26,5 +26,6 @@ for i in order:
     names[i] = {"en": es, "zh": zs, "ja": js_}
 db = {"order": order, "elem": {d["id"]: d["elem"] for d in data}, "names": names}
 data_js = ROOT / "assets" / "bd2-data.js"
+data_js.parent.mkdir(parents=True, exist_ok=True)
 data_js.write_text("window.__BD2_CHARACTERS=" + json.dumps(db, ensure_ascii=False) + ";")
 print(f"wrote {data_js.name} n={len(data)}")

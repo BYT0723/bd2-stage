@@ -91,6 +91,8 @@ make patch   # bundle 打补丁 + 刷新版本号
 make verify  # 校验 manifest / 补丁 / 版本号
 ```
 
+上游 `main` 已删除旧版素材并改为不兼容的新结构；`tools/mirror.py` 固定到最后一个仍含旧版素材的提交 `6dba5e6c4953261bd49414033758c69f356aa7b0`，并通过 jsDelivr 多节点与 Raw GitHub 回退下载，全新 clone 可直接 `make sync` 拉取全部素材。
+
 | 入库 | 不入库（可重建） |
 | ---- | ---------------- |
 | `custom/` `templates/` `tools/` `tests/` `Makefile` `index.html` `project.json` | `assets/spines/` `assets/audios/` `assets/index-*.js/.css` `assets/bd2-*.js` `preview.gif` `favicon.ico` |

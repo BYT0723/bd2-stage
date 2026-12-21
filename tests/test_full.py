@@ -49,6 +49,37 @@ def test_mirror_atlas_pages():
         assert jobs == [(0, "spines/003403/char003403_2.png", d / "char003403_2.png",
                          ["https://example.test/assets/spines/003403/char003403_2.png"])]
 
+def test_mirror_upstream_pinned():
+    """上游 main 已删除旧素材；镜像必须钉在仍含旧版素材的提交并保留多源回退。"""
+    import importlib.util
+    commit = "6dba5e6c4953261bd49414033758c69f356aa7b0"
+    spec = importlib.util.spec_from_file_location("mirror", ROOT / "tools" / "mirror.py")
+    mirror = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mirror)
+    assert mirror.UPSTREAM_COMMIT == commit
+    assert mirror.UPSTREAM == f"Jelosus2/BD2-L2D-Viewer@{commit}"
+    assert len(mirror.BASES) >= 2 and len(set(mirror.BASES)) == len(mirror.BASES)
+    assert all(commit in b for b in mirror.BASES), mirror.BASES
+    assert not any("@main" in b or "jelosus2.github.io" in b for b in mirror.BASES)
+    assert any("cdn.jsdelivr.net/gh/Jelosus2/BD2-L2D-Viewer@" in b for b in mirror.BASES)
+    assert any("raw.githubusercontent.com/Jelosus2/BD2-L2D-Viewer/" in b for b in mirror.BASES)
+    m = json.loads(MANIFEST.read_text())
+    assert m["upstream"] == mirror.UPSTREAM, f"manifest upstream 未钉住: {m.get('upstream')}"
+
+def test_gen_characters_creates_assets_dir():
+    """全新 clone 没有 assets/，make sync 第一步必须能自己建目录。"""
+    import shutil, subprocess, sys, tempfile
+    with tempfile.TemporaryDirectory() as td:
+        root = pathlib.Path(td)
+        (root / "tools").mkdir()
+        (root / "tasks").mkdir()
+        shutil.copy(ROOT / "tools" / "gen_characters.py", root / "tools")
+        for name in ("bundle-reference.js.txt", "char_order.json"):
+            shutil.copy(ROOT / "tasks" / name, root / "tasks")
+        subprocess.run([sys.executable, str(root / "tools" / "gen_characters.py")],
+                       check=True, capture_output=True)
+        assert (root / "assets" / "bd2-data.js").is_file()
+
 def test_bundle_patched():
     js = (ASSETS / "index-Dsqno3tX.js").read_text()
     assert "function T_(e){return!0}" in js, "补丁未应用"

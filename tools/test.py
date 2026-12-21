@@ -33,6 +33,8 @@ CASES = [
     full.test_manifest_complete,
     full.test_atlas_pages_present,
     full.test_mirror_atlas_pages,
+    full.test_mirror_upstream_pinned,
+    full.test_gen_characters_creates_assets_dir,
     full.test_bundle_patched,
     full.test_voice_panel,
     full.test_voice_property,

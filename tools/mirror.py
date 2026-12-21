@@ -12,9 +12,16 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 BUNDLE = ROOT / "tasks" / "bundle-reference.js.txt"
 MIRROR = ROOT / "assets"
 TASKS = ROOT / "tasks" / "upstream.json"
+UPSTREAM_REPO = "Jelosus2/BD2-L2D-Viewer"
+# 上游 main 在 2026-12-04 删除了旧版素材并改写为不兼容的新结构；
+# 钉住最后一个仍含这份素材的提交，保证全新 clone 可复现同步。
+UPSTREAM_COMMIT = "6dba5e6c4953261bd49414033758c69f356aa7b0"
+UPSTREAM = f"{UPSTREAM_REPO}@{UPSTREAM_COMMIT}"
 BASES = [
-    "https://cdn.jsdelivr.net/gh/Jelosus2/BD2-L2D-Viewer@main/src/assets",
-    "https://jelosus2.github.io/BD2-L2D-Viewer/assets",
+    f"https://cdn.jsdelivr.net/gh/{UPSTREAM_REPO}@{UPSTREAM_COMMIT}/src/assets",
+    f"https://fastly.jsdelivr.net/gh/{UPSTREAM_REPO}@{UPSTREAM_COMMIT}/src/assets",
+    f"https://gcore.jsdelivr.net/gh/{UPSTREAM_REPO}@{UPSTREAM_COMMIT}/src/assets",
+    f"https://raw.githubusercontent.com/{UPSTREAM_REPO}/{UPSTREAM_COMMIT}/src/assets",
 ]
 
 def get(url, timeout=30):
@@ -194,7 +201,7 @@ def main():
     (ROOT / "tasks" / "manifest.json").write_text(json.dumps(
         {"characters": len(ids), "file_count": len(files), "files": files,
          "total_bytes": total,
-         "missing": missing, "upstream": "Jelosus2/BD2-L2D-Viewer@main",
+         "missing": missing, "upstream": UPSTREAM,
          "spine_audio_maps": {"spine": spine_map, "audio": audio_map}}, indent=1))
     print(f"DONE files={len(files)} total={total/1e6:.1f}MB updated={changed} missing={len(missing)}")
     if missing:
