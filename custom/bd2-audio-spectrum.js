@@ -94,16 +94,25 @@
     var step = span / BAND_COUNT;
     var barWidth = Math.max(2, step * 0.48);
     var light = isLight();
+    var palette = window.__bd2HudPalette && window.__bd2HudPalette.spectrum;
+    var bars = light ? '#9c6b4f' : '#e7bf8f';
+    var line = light ? 'rgba(132, 96, 46, 0.42)' : 'rgba(217, 178, 106, 0.40)';
+    var glow = light ? 'rgba(156, 107, 79, 0.22)' : 'rgba(217, 150, 96, 0.55)';
+    if (palette) {
+      bars = (light ? palette.paperBar : palette.darkBar) || bars;
+      line = (light ? palette.paperBaseline : palette.darkBaseline) || line;
+      glow = (light ? palette.paperShadow : palette.darkShadow) || glow;
+    }
 
     ctx.clearRect(0, 0, width, h);
     ctx.beginPath();
     ctx.moveTo(left, baseline + 1);
     ctx.lineTo(width - left, baseline + 1);
-    ctx.strokeStyle = light ? 'rgba(132, 96, 46, 0.42)' : 'rgba(217, 178, 106, 0.40)';
+    ctx.strokeStyle = line;
     ctx.lineWidth = 1;
     ctx.stroke();
-    ctx.fillStyle = light ? '#9c6b4f' : '#e7bf8f';
-    ctx.shadowColor = light ? 'rgba(156, 107, 79, 0.22)' : 'rgba(217, 150, 96, 0.55)';
+    ctx.fillStyle = bars;
+    ctx.shadowColor = glow;
     ctx.shadowBlur = Math.min(14, h * 0.12);
 
     for (var i = 0; i < BAND_COUNT; i++) {
@@ -123,6 +132,13 @@
   function onAudio(samples) {
     if (!samples || typeof samples.length !== 'number' || samples.length < 128) return;
     if (!ensureCanvas()) return;
+
+    if (window.__bd2OwnAudioActive) {
+      /* 系统环回会采进角色语音；自身音频播放时只让旧柱衰减，不吃新采样。 */
+      for (var d = 0; d < BAND_COUNT; d++) levels[d] *= DECAY;
+      drawBars();
+      return;
+    }
 
     for (var i = 0; i < BAND_COUNT; i++) {
       var left = Number(samples[i]);

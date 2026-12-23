@@ -42,15 +42,26 @@ function host(withApi) {
   const body = node('body');
   const head = node('head');
   const document = {
+    title: 'Brown Dust 2 L2D Viewer',
     body, head, documentElement: node('html'),
     createElement(tag) { const item = node(tag); nodes.push(item); return item; },
     getElementById(id) { return find(body, '#' + id) || find(head, '#' + id); },
     querySelector(selector) { return find(body, selector); }
   };
   function FixedDate() { return new RealDate(2025, 10, 26, 22, 37, 8); }
+  function FakeMedia() { this.paused = true; this.ended = false; this.listeners = {}; }
+  FakeMedia.prototype.play = function () { this.paused = false; return Promise.resolve(); };
+  FakeMedia.prototype.pause = function () { this.paused = true; };
+  FakeMedia.prototype.addEventListener = function (name, callback) {
+    (this.listeners[name] = this.listeners[name] || []).push(callback);
+  };
+  FakeMedia.prototype.emit = function (name) {
+    (this.listeners[name] || []).forEach((callback) => callback());
+  };
   const window = {
     __bd2NowPlayingInstalled: false,
     addEventListener() {},
+    HTMLMediaElement: { prototype: FakeMedia.prototype },
     wallpaperPropertyListener: {
       applyUserProperties() { calls.inherited++; }
     }
@@ -123,6 +134,14 @@ supported.calls.onThumbnail({ thumbnail: 'https://example.invalid/cover.jpg' });
 const rejectedCover = cover && cover.getAttribute('src');
 supported.calls.onThumbnail({});
 const clearedCover = cover && cover.getAttribute('src');
+// The wallpaper's own voice clips surface in WE as media events naming the page
+// (no artist/album). They must not replace real metadata or reveal a stale card.
+supported.calls.onProperties({ title: 'Brown Dust 2 L2D Viewer' });
+const selfEventIgnored = {
+  display: card && card.style.display,
+  title: title && title.textContent,
+  details: details && details.textContent
+};
 supported.calls.onProperties({ title: '', artist: '' });
 const clearedMedia = {
   display: card && card.style.display,
@@ -130,6 +149,24 @@ const clearedMedia = {
   title: title && title.textContent,
   details: details && details.textContent
 };
+supported.calls.onProperties({ title: 'Brown Dust 2 L2D Viewer' });
+const selfOnlyHidden = {
+  display: card && card.style.display,
+  title: title && title.textContent
+};
+const ownAudio = Object.create(supported.sandbox.window.HTMLMediaElement.prototype);
+ownAudio.paused = true; ownAudio.ended = false; ownAudio.listeners = {};
+ownAudio.play();
+const ownAudioPlayActive = supported.sandbox.window.__bd2OwnAudioActive;
+ownAudio.ended = true;
+ownAudio.emit('ended');
+const ownAudioEndedActive = supported.sandbox.window.__bd2OwnAudioActive;
+const ownAudioTwo = Object.create(supported.sandbox.window.HTMLMediaElement.prototype);
+ownAudioTwo.paused = true; ownAudioTwo.ended = false; ownAudioTwo.listeners = {};
+ownAudioTwo.play();
+ownAudioTwo.pause();
+ownAudioTwo.emit('pause');
+const ownAudioPausedActive = supported.sandbox.window.__bd2OwnAudioActive;
 supported.sandbox.window.wallpaperPropertyListener.applyUserProperties({
   hud: { value: 'off' }
 });
@@ -140,6 +177,21 @@ const afterOff = {
 const unsupported = host(false);
 vm.runInContext(source, unsupported.sandbox);
 const unsupportedClock = unsupported.body.children.find((item) => item.className === 'bd2-clock');
+const paletteApi = supported.sandbox.window.__bd2HudPaletteFromPixels;
+function solidPixels(r, g, b) {
+  const data = new Uint8ClampedArray(4 * 4 * 4);
+  for (let i = 0; i < data.length; i += 4) {
+    data[i] = r; data[i + 1] = g; data[i + 2] = b; data[i + 3] = 255;
+  }
+  return data;
+}
+const redPalette = typeof paletteApi === 'function' ? paletteApi(solidPixels(220, 40, 50), 4, 4) : null;
+const grayPalette = typeof paletteApi === 'function' ? paletteApi(solidPixels(128, 128, 128), 4, 4) : null;
+const emptyPalette = typeof paletteApi === 'function' ? paletteApi(new Uint8ClampedArray(0), 0, 0) : null;
+const palette = {
+  hasApi: typeof paletteApi === 'function',
+  red: redPalette, gray: grayPalette, empty: emptyPalette
+};
 console.log(JSON.stringify({
   registrations: [supported.calls.properties, supported.calls.thumbnails],
   cardCount: supported.body.children.filter((item) => item.className === 'bd2-now-playing').length,
@@ -151,13 +203,19 @@ console.log(JSON.stringify({
   rejectedCover,
   clearedCover,
   clearedMedia,
+  selfEventIgnored,
+  selfOnlyHidden,
+  ownAudioPlayActive,
+  ownAudioEndedActive,
+  ownAudioPausedActive,
   afterOff,
   time: clock && find(clock, '.bd2-clock-time').textContent,
   date: clock && find(clock, '.bd2-clock-date').textContent,
   clockRole: clock && (clock.attrs.role || null),
   noApiCard: unsupported.body.children.some((item) => item.className === 'bd2-now-playing'),
   noApiClock: unsupported.body.children.some((item) => item.className === 'bd2-clock'),
-  noApiClockDisplay: unsupportedClock && unsupportedClock.style.display
+  noApiClockDisplay: unsupportedClock && unsupportedClock.style.display,
+  palette
 }));
 """
 
@@ -204,15 +262,44 @@ def test_now_playing_contract():
     assert ".bd2-paper-theme .bd2-now-playing" in style and \
         "html:not(.bd2-ink-theme) .bd2-now-playing" in style, \
         "HUD theme must follow the actual stage material, not OS theme alone"
-    assert ".bd2-paper-theme .bd2-now-playing{color:#32271a;text-shadow:none;" \
-        "border-color:rgba(132,96,46,.38);background:linear-gradient(135deg," \
-        "rgba(249,243,231,.9),rgba(238,227,208,.82));" in style, \
-        "paper card background must stay inside the scoped rule"
+    assert f".bd2-paper-theme .bd2-now-playing{{color:#32271a;text-shadow:none;" \
+        f"border-color:var(--bd2-hud-accent-paper-soft,rgba(132,96,46,.38));" \
+        f"background:radial-gradient(120% 100% at 0% 0%," \
+        f"var(--bd2-hud-tint-paper,rgba(156,107,79,.10)),transparent 58%)," \
+        f"linear-gradient(135deg,rgba(249,243,231,.9),rgba(238,227,208,.82));" in style, \
+        "paper card background must stay inside the scoped rule with cover tint support"
+    for token in [
+        "var(--bd2-hud-accent-soft", "var(--bd2-hud-tint",
+        "var(--bd2-hud-accent-paper-soft", "var(--bd2-hud-tint-paper",
+    ]:
+        assert token in style, f"HUD cover accent CSS missing {token}"
     assert ".bd2-paper-theme background" not in style, \
         "scoped light rules must not prefix declarations as selectors"
+    nw = SCRIPT.read_text()
+    for token in [
+        "paletteFromPixels", "applyCoverPalette", "setHudPalette",
+        "willReadFrequently", "__bd2HudPalette", "__bd2HudPaletteFromPixels",
+    ]:
+        assert token in nw, f"cover palette pipeline missing {token}"
+    palette = data["palette"]
+    assert palette["hasApi"], "now-playing must expose the pure pixel palette extractor"
+    red = palette["red"]
+    assert red and red.get("dark") and red.get("paper"), "vivid cover must yield dark/paper accents"
+    for key in ("dark", "paper"):
+        value = red[key]
+        assert len(value) == 7 and value.startswith("#"), f"bad {key} accent {value!r}"
+        r, g, b = int(value[1:3], 16), int(value[3:5], 16), int(value[5:7], 16)
+        assert r > g * 1.4 and r > b * 1.4, f"{key} accent must keep the cover's red hue: {value}"
+    assert red["dark"] != red["paper"], "dark and paper accents must be tuned separately"
+    spectrum = red.get("spectrum") or {}
+    for key in ("darkBar", "darkBaseline", "darkShadow", "paperBar", "paperBaseline", "paperShadow"):
+        assert spectrum.get(key), f"cover palette missing spectrum.{key}"
+    assert spectrum["darkBar"] == red["dark"] and spectrum["paperBar"] == red["paper"], \
+        "spectrum bars must use the same cover accents"
+    assert palette["gray"] is None and palette["empty"] is None, \
+        "grayscale or empty pixels must fall back to the gilded palette"
     assert "syncPaperTheme" in SCRIPT.read_text() and "data-img" in SCRIPT.read_text(), \
         "URL HUD must detect a dark WE spotlight background and keep the ink-card variant"
-    nw = SCRIPT.read_text()
     assert "isPaperStage" in nw and "__bd2PaperTheme" in nw, \
         "current stage theme must be shared with spectrum and decoration scripts"
     assert "body:has(.wc-panel) .bd2-clock{opacity:0!important;visibility:hidden!important}" in style, \
@@ -228,6 +315,19 @@ def test_now_playing_contract():
     assert data["clearedMedia"] == {
         "display": "none", "clock": "block", "title": "", "details": ""
     }, "empty media events must hide the card but keep the clock while HUD is enabled"
+    assert data["selfEventIgnored"] == {
+        "display": "grid", "title": "<img src=x onerror=alert(1)>", "details": ""
+    }, "a page-title media event must not overwrite the current real track"
+    assert data["selfOnlyHidden"] == {"display": "none", "title": ""}, \
+        "a page-title event with no active track must keep the card hidden"
+    assert data["ownAudioPlayActive"] is True, \
+        "playing an HTMLMediaElement must mark the wallpaper's own audio as active"
+    assert data["ownAudioEndedActive"] is False, \
+        "ending the wallpaper's own audio must clear the own-audio flag"
+    assert data["ownAudioPausedActive"] is False, \
+        "pausing the wallpaper's own audio must clear the own-audio flag"
+    for token in ("__bd2OwnAudioActive", "HTMLMediaElement", "isOwnMedia"):
+        assert token in SCRIPT.read_text(), f"own-audio isolation missing {token}"
     assert data["afterOff"] == {"card": "none", "clock": "none"}, \
         "turning the HUD property off must hide both controls"
     assert data["time"] == "22:37", "clock should use local 24-hour time"

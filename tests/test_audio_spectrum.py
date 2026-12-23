@@ -107,6 +107,51 @@ const lightValid = {
   strokes: supported.calls.strokes.slice(),
   shadows: supported.calls.shadows.slice()
 };
+supported.sandbox.window.__bd2HudPalette = {
+  spectrum: {
+    darkBar: '#33ccff', darkBaseline: 'rgba(51, 204, 255, 0.4)',
+    darkShadow: 'rgba(51, 204, 255, 0.5)',
+    paperBar: '#225588', paperBaseline: 'rgba(34, 85, 136, 0.4)',
+    paperShadow: 'rgba(34, 85, 136, 0.2)'
+  }
+};
+supported.calls.fills.length = 0;
+supported.calls.strokes.length = 0;
+supported.calls.shadows.length = 0;
+supported.calls.light = false;
+supported.calls.listener(samples);
+const darkCoverValid = {
+  fills: supported.calls.fills.slice(),
+  strokes: supported.calls.strokes.slice(),
+  shadows: supported.calls.shadows.slice()
+};
+supported.calls.fills.length = 0;
+supported.calls.strokes.length = 0;
+supported.calls.shadows.length = 0;
+supported.calls.light = true;
+supported.calls.listener(samples);
+const lightCoverValid = {
+  fills: supported.calls.fills.slice(),
+  strokes: supported.calls.strokes.slice(),
+  shadows: supported.calls.shadows.slice()
+};
+const loud = new Array(128).fill(0);
+loud[0] = 1;
+loud[64] = 1;
+supported.sandbox.window.__bd2OwnAudioActive = true;
+supported.calls.bars.length = 0;
+supported.calls.listener(loud);
+const ownAudioGated = {
+  count: supported.calls.bars.length,
+  firstHeight: supported.calls.bars[0] && supported.calls.bars[0].h
+};
+supported.sandbox.window.__bd2OwnAudioActive = false;
+supported.calls.bars.length = 0;
+supported.calls.listener(loud);
+const ownAudioResumed = {
+  count: supported.calls.bars.length,
+  firstHeight: supported.calls.bars[0] && supported.calls.bars[0].h
+};
 
 const unsupported = host(false);
 vm.runInContext(source, unsupported.sandbox);
@@ -115,6 +160,10 @@ console.log(JSON.stringify({
   resizedWidth,
   malformedSafe,
   lightValid,
+  darkCoverValid,
+  lightCoverValid,
+  ownAudioGated,
+  ownAudioResumed,
   unsupportedCanvasCount: unsupported.wrapper.children.filter((node) => node === unsupported.canvas).length
 }));
 """
@@ -144,5 +193,20 @@ def test_audio_spectrum_contract():
     assert "#9c6b4f" in data["lightValid"]["fills"], "light paper spectrum bars must use bronze ink"
     assert any("rgba(132, 96, 46" in s for s in data["lightValid"]["strokes"]), \
         "light spectrum baseline must darken for parchment contrast"
+    assert "#33ccff" in data["darkCoverValid"]["fills"], \
+        "dark spectrum must use the cover-derived accent when available"
+    assert any("rgba(51, 204, 255" in s for s in data["darkCoverValid"]["strokes"]), \
+        "dark spectrum baseline must follow the cover-derived accent"
+    assert "#225588" in data["lightCoverValid"]["fills"], \
+        "paper spectrum must use the darker paper cover accent"
+    assert any("rgba(34, 85, 136" in s for s in data["lightCoverValid"]["strokes"]), \
+        "paper spectrum baseline must follow the cover-derived accent"
+    assert data["ownAudioGated"]["count"] == 64 and \
+        data["ownAudioGated"]["firstHeight"] < data["ownAudioResumed"]["firstHeight"], \
+        "own voice audio must not feed the spectrum bars; decay while its flag is active"
+    assert data["ownAudioResumed"]["firstHeight"] > data["ownAudioGated"]["firstHeight"], \
+        "external audio must resume driving the spectrum once the own-audio flag clears"
+    assert "__bd2OwnAudioActive" in SCRIPT.read_text(), \
+        "spectrum must consume the own-audio gate flag"
     assert "unsupportedCanvasCount" in data and data["unsupportedCanvasCount"] == 0, \
         "unsupported hosts must not show fake spectrum"

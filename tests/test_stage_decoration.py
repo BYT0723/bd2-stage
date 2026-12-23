@@ -22,6 +22,13 @@ function host(reduced, failCopy) {
     copies: 0, contexts: 0, reads: 0, timers: [], rafs: [], events: {}, enters: 0,
     userProps: [], blank: false, observer: null
   };
+  const storeSymbol = Symbol('store');
+  const characterStore = { selectedCharacterId: 'char004302' };
+  const app = {
+    __vue_app__: { _context: { provides: {
+      [storeSymbol]: { state: { value: { characterStore } } }
+    } } }
+  };
   function node(tag, className) {
     return {
       tagName: tag, className: className || '', style: { cssText: '', setProperty() {} },
@@ -90,6 +97,7 @@ function host(reduced, failCopy) {
     getElementById(id) { return head.children.find((entry) => entry.id === id) || null; },
     querySelector(selector) {
       if (selector === '.bd2-bg-layer') return bg;
+      if (selector === '#app') return app;
       if (selector === '.spine-player-canvas' || selector === 'canvas.spine-player-canvas') {
         return sourceCanvas;
       }
@@ -98,6 +106,7 @@ function host(reduced, failCopy) {
   };
   const window = {
     matchMedia() { return { matches: reduced }; },
+    __BD2_CHARACTERS: { elem: { char004302: 'fire', char000002: 'water' } },
     wallpaperPropertyListener: {
       applyUserProperties(props) { calls.userProps.push(props); }
     },
@@ -120,7 +129,7 @@ function host(reduced, failCopy) {
   };
   vm.createContext(sandbox);
   return {
-    calls, wrapper, head, sandbox,
+    calls, wrapper, head, sandbox, characterStore,
     flushOne() { const callback = calls.timers.shift(); if (callback) callback(); },
     flushTimers() { while (calls.timers.length) calls.timers.shift()(); },
     tickRaf(t) {
@@ -172,14 +181,21 @@ const normalResult = {
   style: normal.head.children.find((item) => item.id === 'bd2-stage-decoration-style').textContent
 };
 const petalsDefault = count(normal.wrapper, 'bd2-stage-petal');
+const initialElement = normal.wrapper.attrs['data-bd2-element'];
 normal.sandbox.window.wallpaperPropertyListener.applyUserProperties({
   petals: { value: 'on' }
 });
+const petalsLayer = normal.wrapper.children.find((item) => item.className === 'bd2-stage-petals');
 const petalsOn = {
   layers: count(normal.wrapper, 'bd2-stage-petals'),
   petals: count(normal.wrapper, 'bd2-stage-petal'),
-  chained: normal.calls.userProps.length
+  chained: normal.calls.userProps.length,
+  element: petalsLayer && petalsLayer.attrs['data-bd2-element']
 };
+normal.characterStore.selectedCharacterId = 'char000002';
+if (normal.calls.observer) normal.calls.observer();
+const switchedElement = normal.wrapper.attrs['data-bd2-element'];
+const petalsSwitchedElement = petalsLayer && petalsLayer.attrs['data-bd2-element'];
 normal.sandbox.window.wallpaperPropertyListener.applyUserProperties({
   petals: { value: 'off' }
 });
@@ -251,6 +267,7 @@ vm.runInContext(source, failedCopy.sandbox);
 failedCopy.flushTimers();
 console.log(JSON.stringify({
   normal: normalResult,
+  element: { initialElement, switchedElement, petalsSwitchedElement },
   petalsDefault,
   petalsOn,
   petalsOff,
@@ -287,8 +304,11 @@ def test_stage_decoration_contract():
         "floor-ring CSS must be removed from the decoration layer"
     assert data["normal"]["petals"] == 0, "petals must be off by default"
     assert data["petalsDefault"] == 0, "no petal element should mount before the property event"
-    assert data["petalsOn"] == {"layers": 1, "petals": 9, "chained": 1}, \
-        "petals=on must mount one layer with 9 petals and chain the previous property handler"
+    assert data["element"] == {
+        "initialElement": "fire", "switchedElement": "water", "petalsSwitchedElement": "water"
+    }, "stage must follow the selected character's element through the store/observer"
+    assert data["petalsOn"] == {"layers": 1, "petals": 24, "chained": 1, "element": "fire"}, \
+        "petals=on must mount one element-aware layer with 24 particles and chain the previous property handler"
     assert data["petalsOff"] == {"layers": 0, "petals": 0}, \
         "petals=off must remove the whole petal layer"
     assert data["reflectionAfterToggle"] == 1, \
@@ -315,11 +335,27 @@ def test_stage_decoration_contract():
     assert "@media(prefers-color-scheme:light)" in _style and \
         "opacity:.055" in _style and "blur(2.6px) saturate(.4)" in _style, \
         "paper stage must soften the glossy mirror into a faint ink shadow"
-    assert "12px;height:16px" in _style and "--bd2-petal-a:#d9ab6c" in _style and \
-        "mix-blend-mode:normal" in _style, \
-        "petals must become visible paper-friendly gold/copper shapes in light mode"
-    assert "--bd2-petal-a:#f4d9a6" in _style and "mix-blend-mode:screen" in _style, \
-        "dark stage petals must move from hot pink to restrained champagne rose-gold"
+    assert "width:20px;height:28px" in _style and "--bd2-petal-a:#f4d9a6" in _style and \
+        "mix-blend-mode:screen" in _style and "--bd2-petal-glow:#e8b36acc" in _style, \
+        "default dark petals must stay champagne rose-gold with stronger glow"
+    assert "mix-blend-mode:normal" in _style and "brightness(.92)" in _style and \
+        "nth-child(3n)" in _style, \
+        "petals must keep varied sizes and visible paper-friendly shapes in light mode"
+    for token in [
+        '[data-bd2-element="fire"]', '[data-bd2-element="water"]',
+        '[data-bd2-element="wind"]', '[data-bd2-element="light"]',
+        '[data-bd2-element="dark"]', '--bd2-petal-b:#f25b1a',
+        '--bd2-petal-b:#2f8fe0', '--bd2-petal-b:#4fa866',
+        '--bd2-petal-b:#f0bd38', '--bd2-petal-b:#755aa3',
+        'width:11px;height:11px',
+        '[data-bd2-element="water"] .bd2-stage-petal{width:13px;height:19px;',
+        'width:26px;height:12px', 'width:9px;height:9px',
+        'width:34px;height:20px', '0 0 16px 4px var(--bd2-petal-glow)',
+        'opacity:.98', 'opacity:.95', 'opacity:1',
+        'bd2-ember-rise', 'bd2-water-drift', 'bd2-leaf-drift',
+        'bd2-mote-fall', 'bd2-smoke-drift', '::before', '--bd2-stage-glow',
+    ]:
+        assert token in _style, f"element ambience CSS missing {token}"
     assert data["retryScheduled"], \
         "a blank frame during character switch should schedule a retry"
     assert data["recoveredHeight"] > 0, \

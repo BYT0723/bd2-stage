@@ -20,6 +20,73 @@
   var date = null;
   var hudVisible = false;
   var hasMedia = false;
+  var paletteToken = 0;
+  var selfMedia = false;
+  var ownAudioEls = [];
+
+  /* 角色语音通过 HTMLAudioElement 播放，Web 壁纸无法从 WE 系统环回音频里剔除自己；
+   * 这里跟踪自身音频并在播放期间让 HUD / 频谱忽略自身声音。 */
+  function syncOwnAudioFlag() {
+    for (var i = ownAudioEls.length - 1; i >= 0; i--) {
+      var el = ownAudioEls[i];
+      if (!el || el.ended || el.paused) ownAudioEls.splice(i, 1);
+    }
+    var active = ownAudioEls.length > 0;
+    window.__bd2OwnAudioActive = active;
+    if (!active) selfMedia = false;
+  }
+
+  function trackOwnAudio(el) {
+    if (!el) return;
+    if (ownAudioEls.indexOf(el) < 0) ownAudioEls.push(el);
+    if (el.__bd2OwnAudioListeners || typeof el.addEventListener !== 'function') return;
+    el.__bd2OwnAudioListeners = true;
+    var names = ['play', 'playing', 'pause', 'ended', 'emptied', 'error'];
+    for (var i = 0; i < names.length; i++) el.addEventListener(names[i], syncOwnAudioFlag);
+  }
+
+  function installOwnAudioGate() {
+    if (window.__bd2OwnAudioGateInstalled) return;
+    var proto = window.HTMLMediaElement && window.HTMLMediaElement.prototype;
+    if (!proto || typeof proto.play !== 'function') return;
+    window.__bd2OwnAudioGateInstalled = true;
+    window.__bd2OwnAudioActive = false;
+    var originalPlay = proto.play;
+    proto.play = function () {
+      var el = this;
+      try {
+        var result = originalPlay.apply(el, arguments);
+        if (!el.paused && !el.ended) {
+          trackOwnAudio(el);
+          syncOwnAudioFlag();
+        }
+        if (result && typeof result.then === 'function') {
+          result.then(function () {
+            if (!el.paused && !el.ended) {
+              trackOwnAudio(el);
+              syncOwnAudioFlag();
+            }
+          }, syncOwnAudioFlag);
+        }
+        return result;
+      } catch (err) {
+        syncOwnAudioFlag();
+        throw err;
+      }
+    };
+  }
+
+  function isOwnMedia(event) {
+    var track = safeText(event.title);
+    if (!track) return false;
+    var docTitle = safeText(document.title);
+    var selfTitle = track === docTitle || track === 'Brown Dust 2 L2D Viewer' ||
+      track === 'Brown Dust 2 · Gilded Stage';
+    if (!selfTitle) return false;
+    if (window.__bd2OwnAudioActive) return true;
+    return !(safeText(event.artist) || safeText(event.albumArtist) || safeText(event.albumTitle) ||
+      safeText(event.subTitle) || safeText(event.genres));
+  }
 
   /* 设置面板在右侧展开时藏起常驻时钟，避免从半透明面板后透出字影。 */
   function addStyle() {
@@ -31,14 +98,15 @@
       'width:min(320px,calc(100vw - 36px));max-width:min(320px,calc(100vw - 36px));',
       'box-sizing:border-box;grid-template-columns:56px minmax(0,1fr);',
       'grid-template-rows:auto 30px;align-items:center;column-gap:12px;row-gap:8px;',
-      'padding:11px 13px 9px;border:1px solid rgba(217,178,106,.46);border-radius:12px;',
-      'background:linear-gradient(135deg,rgba(18,16,11,.86),rgba(28,23,16,.74));',
+      'padding:11px 13px 9px;border:1px solid var(--bd2-hud-accent-soft,rgba(217,178,106,.46));border-radius:12px;',
+      'background:radial-gradient(120% 100% at 0% 0%,var(--bd2-hud-tint,rgba(217,178,106,.12)),transparent 58%),',
+      'linear-gradient(135deg,rgba(18,16,11,.86),rgba(28,23,16,.74));',
       'backdrop-filter:blur(14px) saturate(1.1);color:#f2ead8;',
       'box-shadow:0 16px 42px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.07);',
       'font:500 13px/1.35 ui-sans-serif,system-ui,sans-serif;text-shadow:0 1px 8px rgba(0,0,0,.45);',
       'pointer-events:none}',
       '.bd2-now-playing-cover{width:56px;height:56px;flex:none;display:grid;place-items:center;',
-      'overflow:hidden;border-radius:8px;border:1px solid rgba(217,178,106,.42);',
+      'overflow:hidden;border-radius:8px;border:1px solid var(--bd2-hud-accent-soft,rgba(217,178,106,.42));',
       'background:linear-gradient(135deg,#b98a5b,#3a251a);box-shadow:0 6px 20px rgba(0,0,0,.35)}',
       '.bd2-now-playing-art{width:100%;height:100%;object-fit:cover;display:none}',
       '.bd2-now-playing-fallback{color:#f2ead8;font-size:24px;opacity:.8}',
@@ -60,11 +128,12 @@
       'font-weight:600;letter-spacing:.16em;opacity:.72}'
     ].join('');
     var light = [
-      '.bd2-now-playing{color:#32271a;text-shadow:none;border-color:rgba(132,96,46,.38);' +
-        'background:linear-gradient(135deg,rgba(249,243,231,.9),rgba(238,227,208,.82));' +
+      '.bd2-now-playing{color:#32271a;text-shadow:none;border-color:var(--bd2-hud-accent-paper-soft,rgba(132,96,46,.38));' +
+        'background:radial-gradient(120% 100% at 0% 0%,var(--bd2-hud-tint-paper,rgba(156,107,79,.10)),transparent 58%),' +
+        'linear-gradient(135deg,rgba(249,243,231,.9),rgba(238,227,208,.82));' +
         'box-shadow:0 14px 36px rgba(74,52,24,.16),inset 0 1px 0 rgba(255,255,255,.7);' +
         'backdrop-filter:blur(10px)}',
-      '.bd2-now-playing-cover{border-color:rgba(132,96,46,.4);box-shadow:0 4px 14px rgba(74,52,24,.18)}',
+      '.bd2-now-playing-cover{border-color:var(--bd2-hud-accent-paper-soft,rgba(132,96,46,.4));box-shadow:0 4px 14px rgba(74,52,24,.18)}',
       '.bd2-now-playing-fallback{color:#6b4e2c}',
       '.bd2-now-playing-title{color:#2d2114}',
       '.bd2-now-playing-details{opacity:.82}',
@@ -149,6 +218,8 @@
   }
 
   function clearCover() {
+    paletteToken++;
+    setHudPalette(null);
     if (!cover) return;
     cover.removeAttribute('src');
     cover.style.display = 'none';
@@ -175,8 +246,176 @@
     return '';
   }
 
+  function clamp(value, lo, hi) {
+    return Math.max(lo, Math.min(hi, value));
+  }
+
+  function rgbToHsl(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    var max = Math.max(r, g, b), min = Math.min(r, g, b);
+    var h = 0, s = 0, l = (max + min) / 2;
+    if (max !== min) {
+      var d = max - min;
+      s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+      if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
+      else if (max === g) h = (b - r) / d + 2;
+      else h = (r - g) / d + 4;
+      h /= 6;
+    }
+    return [h, s, l];
+  }
+
+  function hslToRgb(h, s, l) {
+    if (!s) { var gray = Math.round(l * 255); return [gray, gray, gray]; }
+    function hue(p, q, t) {
+      if (t < 0) t += 1;
+      if (t > 1) t -= 1;
+      if (t < 1 / 6) return p + (q - p) * 6 * t;
+      if (t < 1 / 2) return q;
+      if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+      return p;
+    }
+    var q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+    var p = 2 * l - q;
+    return [
+      Math.round(hue(p, q, h + 1 / 3) * 255),
+      Math.round(hue(p, q, h) * 255),
+      Math.round(hue(p, q, h - 1 / 3) * 255)
+    ];
+  }
+
+  function hexPart(value) {
+    var s = clamp(Math.round(value), 0, 255).toString(16);
+    return s.length < 2 ? '0' + s : s;
+  }
+
+  function rgbHex(rgb) {
+    return '#' + hexPart(rgb[0]) + hexPart(rgb[1]) + hexPart(rgb[2]);
+  }
+
+  function rgbCss(rgb, alpha) {
+    return 'rgba(' + rgb[0] + ', ' + rgb[1] + ', ' + rgb[2] + ', ' + alpha + ')';
+  }
+
+  /* Quantize 24x24 cover pixels into one dominant vivid hue; keep dark/paper
+   * accents distinct so the same hue stays legible on ink and parchment. */
+  function makePalette(h, s, l) {
+    var darkRgb = hslToRgb(h, clamp(s, 0.5, 0.8), clamp(l, 0.56, 0.68));
+    var paperRgb = hslToRgb(h, clamp(s * 0.82, 0.4, 0.68), clamp(l * 0.68, 0.3, 0.42));
+    var dark = rgbHex(darkRgb);
+    var paper = rgbHex(paperRgb);
+    return {
+      dark: dark,
+      paper: paper,
+      darkRgb: darkRgb,
+      paperRgb: paperRgb,
+      spectrum: {
+        darkBar: dark,
+        darkBaseline: rgbCss(darkRgb, 0.4),
+        darkShadow: rgbCss(darkRgb, 0.55),
+        paperBar: paper,
+        paperBaseline: rgbCss(paperRgb, 0.42),
+        paperShadow: rgbCss(paperRgb, 0.22)
+      }
+    };
+  }
+
+  function paletteFromPixels(data, width, height) {
+    if (!data || !width || !height || data.length < width * height * 4) return null;
+    var buckets = {};
+    var valid = 0, chroma = 0;
+    var len = width * height * 4;
+    for (var i = 0; i < len; i += 4) {
+      if (data[i + 3] < 128) continue;
+      var r = data[i], g = data[i + 1], b = data[i + 2];
+      var mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+      var sat = mx > 0 ? (mx - mn) / mx : 0;
+      var lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+      if (lum < 0.06 || lum > 0.96) continue;
+      var weight = (0.08 + sat) * (1 - Math.min(0.8, Math.abs(lum - 0.5)));
+      var key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
+      var bucket = buckets[key];
+      if (!bucket) bucket = buckets[key] = { w: 0, r: 0, g: 0, b: 0, score: 0 };
+      bucket.w += weight;
+      bucket.score += weight * (0.3 + sat);
+      bucket.r += r * weight;
+      bucket.g += g * weight;
+      bucket.b += b * weight;
+      valid++;
+      chroma += sat;
+    }
+    if (!valid || chroma / valid < 0.12) return null;
+    var best = null;
+    Object.keys(buckets).forEach(function (key) {
+      var bucket = buckets[key];
+      if (!best || bucket.score > best.score) best = bucket;
+    });
+    if (!best || !best.w) return null;
+    var hsl = rgbToHsl(best.r / best.w, best.g / best.w, best.b / best.w);
+    if (hsl[1] < 0.14) return null;
+    return makePalette(hsl[0], hsl[1], hsl[2]);
+  }
+
+  var PALETTE_VARS = [
+    '--bd2-hud-accent', '--bd2-hud-accent-soft', '--bd2-hud-tint',
+    '--bd2-hud-accent-paper', '--bd2-hud-accent-paper-soft', '--bd2-hud-tint-paper'
+  ];
+
+  function setHudPalette(palette) {
+    window.__bd2HudPalette = palette || null;
+    if (!card || !card.style || typeof card.style.setProperty !== 'function') return;
+    var vars = palette ? {
+      '--bd2-hud-accent': palette.dark,
+      '--bd2-hud-accent-soft': rgbCss(palette.darkRgb, 0.55),
+      '--bd2-hud-tint': rgbCss(palette.darkRgb, 0.16),
+      '--bd2-hud-accent-paper': palette.paper,
+      '--bd2-hud-accent-paper-soft': rgbCss(palette.paperRgb, 0.5),
+      '--bd2-hud-tint-paper': rgbCss(palette.paperRgb, 0.12)
+    } : null;
+    PALETTE_VARS.forEach(function (key) {
+      card.style.setProperty(key, vars ? vars[key] : '');
+    });
+  }
+
+  function applyCoverPalette(src) {
+    var token = ++paletteToken;
+    setHudPalette(null);
+    if (!src || typeof document === 'undefined' || !document.createElement) return;
+    try {
+      var img = document.createElement('img');
+      img.onload = function () {
+        if (token !== paletteToken) return;
+        try {
+          var canvas = document.createElement('canvas');
+          canvas.width = 24;
+          canvas.height = 24;
+          var ctx = canvas.getContext && canvas.getContext('2d', { willReadFrequently: true });
+          if (!ctx) return;
+          ctx.drawImage(img, 0, 0, 24, 24);
+          var palette = paletteFromPixels(ctx.getImageData(0, 0, 24, 24).data, 24, 24);
+          if (token === paletteToken && palette) setHudPalette(palette);
+        } catch (e) {
+          if (token === paletteToken) setHudPalette(null);
+        }
+      };
+      img.onerror = function () {
+        if (token === paletteToken) setHudPalette(null);
+      };
+      img.src = src;
+    } catch (e) {
+      if (token === paletteToken) setHudPalette(null);
+    }
+  }
+
+  window.__bd2HudPaletteFromPixels = paletteFromPixels;
+
   function onProperties(event) {
     if (!event || typeof event !== 'object' || !card) return;
+    if (isOwnMedia(event)) {
+      selfMedia = true;
+      return;
+    }
+    selfMedia = false;
     var track = safeText(event.title);
     var artist = safeText(event.artist) || safeText(event.albumArtist);
     var album = safeText(event.albumTitle);
@@ -198,12 +437,13 @@
   }
 
   function onThumbnail(event) {
-    if (!cover || !event || typeof event !== 'object') return;
+    if (!cover || !event || typeof event !== 'object' || selfMedia) return;
     var src = safeThumbnail(event.thumbnail);
     if (!src) { clearCover(); return; }
     cover.src = src;
     cover.style.display = 'block';
     fallback.style.display = 'none';
+    applyCoverPalette(src);
   }
 
   function pad(value) {
@@ -241,6 +481,7 @@
   }
 
   addStyle();
+  installOwnAudioGate();
   if (typeof propertiesApi === 'function') makeCard();
 
   var clock = element('div', 'bd2-clock');
