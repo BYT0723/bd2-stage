@@ -307,8 +307,8 @@ def test_stage_decoration_contract():
     assert data["element"] == {
         "initialElement": "fire", "switchedElement": "water", "petalsSwitchedElement": "water"
     }, "stage must follow the selected character's element through the store/observer"
-    assert data["petalsOn"] == {"layers": 1, "petals": 24, "chained": 1, "element": "fire"}, \
-        "petals=on must mount one element-aware layer with 24 particles and chain the previous property handler"
+    assert data["petalsOn"] == {"layers": 1, "petals": 16, "chained": 1, "element": "fire"}, \
+        "petals=on must mount one element-aware layer with 16 particles and chain the previous property handler"
     assert data["petalsOff"] == {"layers": 0, "petals": 0}, \
         "petals=off must remove the whole petal layer"
     assert data["reflectionAfterToggle"] == 1, \
@@ -335,27 +335,44 @@ def test_stage_decoration_contract():
     assert "@media(prefers-color-scheme:light)" in _style and \
         "opacity:.055" in _style and "blur(2.6px) saturate(.4)" in _style, \
         "paper stage must soften the glossy mirror into a faint ink shadow"
-    assert "width:20px;height:28px" in _style and "--bd2-petal-a:#f4d9a6" in _style and \
-        "mix-blend-mode:screen" in _style and "--bd2-petal-glow:#e8b36acc" in _style, \
-        "default dark petals must stay champagne rose-gold with stronger glow"
-    assert "mix-blend-mode:normal" in _style and "brightness(.92)" in _style and \
-        "nth-child(3n)" in _style, \
-        "petals must keep varied sizes and visible paper-friendly shapes in light mode"
+    assert "width:12px;height:16px" in _style and "--bd2-petal-a:#f4d9a6" in _style and \
+        "mix-blend-mode:screen" in _style and "--bd2-petal-glow:#e8b36a55" in _style and \
+        "--bd2-stage-glow:rgba(232,179,106,.06)" in _style, \
+        "default dark petals must stay restrained champagne rose-gold with soft glow"
+    assert "background:radial-gradient(58% 30% at 50% 85%,var(--bd2-stage-glow),transparent 72%)" in _style, \
+        "ground aura must stay one subtle pool at the character's feet"
+    assert "box-shadow:0 0 10px var(--bd2-petal-glow)" in _style and "opacity:.72" in _style, \
+        "base petal glow and opacity must stay subtle"
+    assert "mix-blend-mode:normal" in _style and "brightness(.74)" in _style and \
+        "saturate(.92)" in _style and "box-shadow:0 1px 3px rgba(90,60,30,.18)" in _style, \
+        "light petals must keep the soft paper-friendly treatment"
     for token in [
         '[data-bd2-element="fire"]', '[data-bd2-element="water"]',
         '[data-bd2-element="wind"]', '[data-bd2-element="light"]',
-        '[data-bd2-element="dark"]', '--bd2-petal-b:#f25b1a',
-        '--bd2-petal-b:#2f8fe0', '--bd2-petal-b:#4fa866',
-        '--bd2-petal-b:#f0bd38', '--bd2-petal-b:#755aa3',
-        'width:11px;height:11px',
-        '[data-bd2-element="water"] .bd2-stage-petal{width:13px;height:19px;',
-        'width:26px;height:12px', 'width:9px;height:9px',
-        'width:34px;height:20px', '0 0 16px 4px var(--bd2-petal-glow)',
-        'opacity:.98', 'opacity:.95', 'opacity:1',
+        '[data-bd2-element="dark"]', '--bd2-petal-b:#f06522',
+        '--bd2-petal-b:#4b9bd6', '--bd2-petal-b:#69b37a',
+        '--bd2-petal-b:#e6b94c', '--bd2-petal-b:#5b477d',
+        '--bd2-petal-glow:#ff8a3d99', '--bd2-petal-glow:#58b7ff80',
+        '--bd2-petal-glow:#8fd89a66', '--bd2-petal-glow:#ffe28a99',
+        '--bd2-petal-glow:#9d7ccc66', '--bd2-stage-glow:rgba(255,124,54,.11)',
+        '--bd2-stage-glow:rgba(86,170,255,.10)', '--bd2-stage-glow:rgba(120,196,135,.08)',
+        '--bd2-stage-glow:rgba(255,224,140,.12)', '--bd2-stage-glow:rgba(154,124,206,.10)',
+        'width:6px;height:6px', 'width:7px;height:9px',
+        'width:15px;height:7px', 'width:5px;height:5px', 'width:20px;height:11px',
+        '[data-bd2-element="water"] .bd2-stage-petal{width:7px;height:9px;',
+        '0 0 9px var(--bd2-petal-glow),',
+        '0 0 12px 2px var(--bd2-petal-glow),0 0 4px var(--bd2-petal-a)',
+        'opacity:.9', 'opacity:.78', 'opacity:.62',
         'bd2-ember-rise', 'bd2-water-drift', 'bd2-leaf-drift',
         'bd2-mote-fall', 'bd2-smoke-drift', '::before', '--bd2-stage-glow',
     ]:
         assert token in _style, f"element ambience CSS missing {token}"
+    for token in [
+        'nth-child(', 'width:27px', 'width:38px', 'width:34px',
+        '--bd2-petal-glow:#e8b36acc', '--bd2-petal-glow:#ff7a2ed1',
+        'opacity:.98', 'brightness(.92)', '0 0 16px 4px',
+    ]:
+        assert token not in _style, f"particle over-boost must stay removed: {token}"
     assert data["retryScheduled"], \
         "a blank frame during character switch should schedule a retry"
     assert data["recoveredHeight"] > 0, \

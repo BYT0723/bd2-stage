@@ -8,8 +8,8 @@ Source spec: `SPEC-element-ambience-hud-accent.md`
 
 ## Architecture Decisions
 
-- 粒子仍复用 `.bd2-stage-petals` 的 24 个 `.bd2-stage-petal` 节点；属性通过 `wrapper` 与粒子层的 `data-bd2-element` 传入 CSS，不创建额外 DOM 层；地面光晕用 `::before`。
-- 可见度：粒子尺寸提升并封顶错落（`:nth-child(3n/4n)`）、辉光与透明度提高、动画周期缩短并均匀错开、水粒从顶部下落覆盖整屏；浅色下保持 normal blend 与增强的纸面投影。
+- 粒子仍复用 `.bd2-stage-petals` 的 16 个 `.bd2-stage-petal` 节点；属性通过 `wrapper` 与粒子层的 `data-bd2-element` 传入 CSS，不创建额外 DOM 层；地面光晕用 `::before`。
+- 可见度：保持小尺寸不放大，以 16 个缓速漂移的粒子增加存在感；使用克制的单层地面光晕、柔和暖色辉光与原始不透明度，浅色下 normal blend + `saturate(.92) brightness(.74)` 柔和纸面表现；水粒从顶部下落覆盖整屏。
 - 属性来自 Pinia `characterStore.selectedCharacterId` + `window.__BD2_CHARACTERS.elem[id]`，通过既有的 MutationObserver / output 回调与 carousel 钩子刷新。
 - 封面调色板在 `bd2-now-playing.js` 内用 24×24 canvas 量化采样；结果同时写到卡片 CSS 变量和 `window.__bd2HudPalette`（供频谱读取）。异步结果带 token 防止过期缩略图覆盖。
 - 无封面或低饱和封面返回 `null`，CSS 回退到现有金色/青铜变量值。
@@ -40,5 +40,5 @@ Source spec: `SPEC-element-ambience-hud-accent.md`
 - `python3 tools/patch.py && python3 tools/verify.py`: `VERIFY OK files=1959 total=540.7MB`.
 - `make check`: `check_fav_random.py` all PASS; `tools/test.py` 37/37 passed.
 - Chromium headless at 1920×1080 and 1366×768: fire embers / water drops / light motes, light-paper petal dimming, WE defaults, cover-driven ink HUD, paper HUD and no-cover fallback all render with empty console logs.
-- Visibility pass 2026-12-24: 9 tiny particles → 24 larger, brighter, varied-size particles with shorter cycles, stronger two-radius glow/aura, and fixed water drops falling below the viewport; 1600×900 dark/light captures for all element types confirmed clearly visible particles and clean consoles. Stage contract now asserts 24 particles and the boosted sizes/glow/opacity/light-mode tokens.
+- Tuning pass 2026-12-24: after an over-boosted 24-particle pass, tuned back to 16 particles with no size enlargement (`nth-child` size rules removed), original elemental sizes/colors/soft glow, one subtle ground aura, relaxed opacity/timing, and soft light-mode paper treatment; retained the water-drop top fall fix. Stage contract now asserts 16 particles, baseline sizes/glow/aura tokens, and absence of over-boost selectors; Chromium dark/light captures confirmed restrained visibility with clean consoles.
 - Known environment gap: `make smoke` still fails in headless GPU mode (WebGL unavailable), same as clean main; real Windows Wallpaper Engine CEF/media/thumbnail/audio and 4K/ultrawide were not verified.

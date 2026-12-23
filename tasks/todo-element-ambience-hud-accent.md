@@ -5,7 +5,7 @@
   - Verify: 对应三条 `python3 tools/test.py` 失败于新增断言（RED）。
   - Files: `tests/test_stage_decoration.py`, `tests/test_now_playing.py`, `tests/test_audio_spectrum.py`
 - [x] Task 2: 实现属性粒子（`custom/bd2-stage-decoration.js`）
-  - Acceptance: wrapper/petals 写入 `data-bd2-element`，切换 store 后同步；6 套颜色/动画、地面光晕、浅色 normal blend；24 个大小错落的粒子、更强辉光/透明度、水粒整屏下落；倒影/减少动效行为不变。
+  - Acceptance: wrapper/petals 写入 `data-bd2-element`，切换 store 后同步；6 套颜色/动画、单一克制地面光晕、浅色 normal blend；16 个小尺寸粒子柔和辉光、缓速漂移；水粒从顶部整屏下落；倒影/减少动效行为不变。
   - Verify: stage 测试 GREEN；浏览器 petals on 截图检查。
 - [x] Task 3: 实现封面取色 HUD + 频谱消费
   - Acceptance: `paletteFromPixels` 纯函数可用；HUD 卡片写入深/纸 CSS 变量并清理；频谱优先使用 `__bd2HudPalette.spectrum` 否则回退。
