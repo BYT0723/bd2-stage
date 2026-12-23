@@ -44,17 +44,28 @@
     style.id = 'bd2-stage-decoration-style';
     style.textContent = [
       '.bd2-stage-reflection{position:absolute;left:0;top:0;z-index:9;display:block;',
-      'pointer-events:none;opacity:.20;filter:blur(.45px);',
+      'pointer-events:none;opacity:.23;filter:blur(.45px);',
       'transform:scaleY(-1);transform-origin:50% 100%}',
+      '@media(prefers-color-scheme:light){html:not(.bd2-ink-theme) .bd2-stage-reflection{opacity:.055;',
+      'filter:blur(2.6px) saturate(.4)}}',
+      '.bd2-paper-theme .bd2-stage-reflection{opacity:.055;filter:blur(2.6px) saturate(.4)}',
       '.bd2-stage-petals{position:absolute;inset:0;z-index:15;overflow:hidden;',
-      'pointer-events:none;mix-blend-mode:screen}',
-      '.bd2-stage-petal{position:absolute;top:-12%;width:13px;height:8px;',
-      'border-radius:100% 0 100% 0;background:linear-gradient(135deg,#ffb3d0,#f14d91);',
-      'box-shadow:0 0 12px #ff5d9c88;opacity:0;',
+      'pointer-events:none;mix-blend-mode:screen;--bd2-petal-a:#f4d9a6;',
+      '--bd2-petal-b:#d38b63;--bd2-petal-glow:#e8b36a55}',
+      '.bd2-stage-petal{position:absolute;top:-12%;width:12px;height:16px;',
+      'border-radius:75% 25% 70% 30%/60% 60% 40% 40%;',
+      'background:linear-gradient(150deg,var(--bd2-petal-a),var(--bd2-petal-b));',
+      'box-shadow:0 0 10px var(--bd2-petal-glow);opacity:0;',
       'animation:bd2-petal-fall var(--bd2-duration) linear var(--bd2-delay) infinite}',
       '@keyframes bd2-petal-fall{0%{transform:translate3d(0,0,0) rotate(0);opacity:0}',
       '8%{opacity:.72}88%{opacity:.62}100%{transform:translate3d(var(--bd2-drift),118vh,0)',
       'rotate(420deg);opacity:0}}',
+      '@media(prefers-color-scheme:light){html:not(.bd2-ink-theme) .bd2-stage-petals{mix-blend-mode:normal;',
+      '--bd2-petal-a:#d9ab6c;--bd2-petal-b:#a5604a;--bd2-petal-glow:#9a5f4022}',
+      'html:not(.bd2-ink-theme) .bd2-stage-petal{box-shadow:0 1px 3px rgba(90,60,30,.18)}}',
+      '.bd2-paper-theme .bd2-stage-petals{mix-blend-mode:normal;',
+      '--bd2-petal-a:#d9ab6c;--bd2-petal-b:#a5604a;--bd2-petal-glow:#9a5f4022}',
+      '.bd2-paper-theme .bd2-stage-petal{box-shadow:0 1px 3px rgba(90,60,30,.18)}',
       '@media(prefers-reduced-motion:reduce){.bd2-stage-petals{display:none!important}}'
     ].join('');
     document.head.appendChild(style);
@@ -166,7 +177,7 @@
   function ensureSample(width, height) {
     if (!sample) {
       sample = document.createElement('canvas');
-      sampleContext = sample.getContext('2d');
+      sampleContext = sample.getContext('2d', { willReadFrequently: true });
       if (!sampleContext) {
         sample = null;
         return false;

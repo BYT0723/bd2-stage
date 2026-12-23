@@ -311,6 +311,15 @@ def test_stage_decoration_contract():
     assert "scaleY(-1)" in data["normal"]["style"], "reflection must mirror below the floor"
     assert "transform-origin:50% 100%" in data["normal"]["style"], \
         "reflection must flip around its bottom edge"
+    _style = data["normal"]["style"]
+    assert "@media(prefers-color-scheme:light)" in _style and \
+        "opacity:.055" in _style and "blur(2.6px) saturate(.4)" in _style, \
+        "paper stage must soften the glossy mirror into a faint ink shadow"
+    assert "12px;height:16px" in _style and "--bd2-petal-a:#d9ab6c" in _style and \
+        "mix-blend-mode:normal" in _style, \
+        "petals must become visible paper-friendly gold/copper shapes in light mode"
+    assert "--bd2-petal-a:#f4d9a6" in _style and "mix-blend-mode:screen" in _style, \
+        "dark stage petals must move from hot pink to restrained champagne rose-gold"
     assert data["retryScheduled"], \
         "a blank frame during character switch should schedule a retry"
     assert data["recoveredHeight"] > 0, \

@@ -15,7 +15,12 @@
       favEmpty: '还没有收藏，给喜欢的角色点颗❤吧',
       pageInfo: '第 {a}/{b} 页 · 共 {n} 个', pageShort: '第 {a}/{b} 页', lp: '（', rp: '）',
       emptyFav: '收藏夹是空的', emptyList: '当前列表是空的',
-      picked: '随机：', locateFail: '定位失败'
+      picked: '随机：', locateFail: '定位失败',
+      panelTitle: '舞台设置', closeLabel: '关闭设置', randomLabel: '随机选一个角色',
+      secsAria: '切换随机间隔（当前 {s}）', favTab: '收藏夹', favAria: '收藏 {name}',
+      groupStage: '舞台', groupSound: '声音与帧率', groupPanel: '面板',
+      langGroup: '角色名语言', elemGroup: '属性筛选',
+      prevLabel: '上一页', nextLabel: '下一页', numLabel: '{label} 数值'
     },
     ja: {
       timerOff: '⏱ 定期ランダム', timerWait: '⏱ パネルを閉じたら開始', timerCount: '⏱ あと{n}秒で切替',
@@ -23,7 +28,12 @@
       favEmpty: 'お気に入りはまだありません、好きなキャラに❤をつけてね',
       pageInfo: '{a}/{b} ページ · 計 {n} 件', pageShort: '{a}/{b} ページ', lp: '（', rp: '）',
       emptyFav: 'お気に入りが空です', emptyList: 'このリストは空です',
-      picked: 'ランダム：', locateFail: '移動に失敗'
+      picked: 'ランダム：', locateFail: '移動に失敗',
+      panelTitle: 'ステージ設定', closeLabel: '設定を閉じる', randomLabel: 'ランダムに1人選ぶ',
+      secsAria: 'ランダム間隔を切り替え（現在 {s}）', favTab: 'お気に入り', favAria: '{name}をお気に入り',
+      groupStage: 'ステージ', groupSound: 'サウンドとフレームレート', groupPanel: 'パネル',
+      langGroup: 'キャラクター名の言語', elemGroup: '属性フィルター',
+      prevLabel: '前のページ', nextLabel: '次のページ', numLabel: '{label} の値'
     },
     en: {
       timerOff: '⏱ Auto shuffle', timerWait: '⏱ Starts when panel closed', timerCount: '⏱ Next in {n}s',
@@ -31,8 +41,18 @@
       favEmpty: 'No favorites yet — tap ❤ on characters you like',
       pageInfo: 'Page {a}/{b} · {n} total', pageShort: 'Page {a}/{b}', lp: '(', rp: ')',
       emptyFav: 'Favorites list is empty', emptyList: 'This list is empty',
-      picked: 'Shuffled: ', locateFail: "Couldn't locate"
+      picked: 'Shuffled: ', locateFail: "Couldn't locate",
+      panelTitle: 'Stage Settings', closeLabel: 'Close settings', randomLabel: 'Pick a random character',
+      secsAria: 'Change shuffle interval (now {s})', favTab: 'Favorites', favAria: 'Favorite {name}',
+      groupStage: 'Stage', groupSound: 'Sound & frame rate', groupPanel: 'Panel',
+      langGroup: 'Character name language', elemGroup: 'Element filter',
+      prevLabel: 'Previous page', nextLabel: 'Next page', numLabel: '{label} value'
     }
+  };
+  var ELEM_NAMES = {
+    zh: ['火', '水', '风', '光', '暗', '无属性'],
+    en: ['Fire', 'Water', 'Wind', 'Light', 'Dark', 'None'],
+    ja: ['火', '水', '風', '光', '闇', '属性なし']
   };
   function t(key, vars) {
     var s = (I18N[curLang()] || I18N.zh)[key] || I18N.zh[key] || key;
@@ -135,7 +155,94 @@
       '.bd2-tools .bd2-timer-secs:hover{background:#3c301e}',
       '.bd2-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:3000;',
       'background:#1c1710f2;color:#f6e3b4;border:1px solid #d9b26a;padding:8px 16px;',
-      'border-radius:999px;font-size:13px;pointer-events:none}'
+      'border-radius:999px;font-size:13px;pointer-events:none}',
+      '.wc-pageslab{display:none!important}',
+      '.wc-panel{display:flex!important;flex-direction:column;left:auto!important;right:76px!important;',
+      'top:12px!important;width:clamp(304px,19vw,380px)!important;max-width:calc(100vw - 108px)!important;',
+      'max-height:calc(100vh - 24px)!important;padding:0 14px 14px!important;',
+      'background:var(--wc-panel-bg,rgba(18,16,11,.92))!important;color:var(--wc-panel-text,#f2ead8)!important;',
+      'border:1px solid rgba(217,178,106,.34)!important;border-radius:18px!important;',
+      'box-shadow:0 26px 72px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.06)!important;',
+      'backdrop-filter:blur(18px) saturate(1.12);scrollbar-width:thin!important;',
+      'scrollbar-color:rgba(217,178,106,.5) transparent!important}',
+      '.wc-panel>*{flex:0 0 auto}',
+      '.wc-panel::-webkit-scrollbar{width:6px!important;height:0!important;display:block!important}',
+      '.wc-panel::-webkit-scrollbar-track{background:transparent!important}',
+      '.wc-panel::-webkit-scrollbar-thumb{background:rgba(217,178,106,.42)!important;border-radius:999px!important}',
+      '.wc-panel__header{position:sticky!important;top:0!important;z-index:30;margin:0 -14px 10px!important;',
+      'padding:13px 14px 11px!important;border-radius:18px 18px 0 0;',
+      'background:#12100b!important;background:linear-gradient(var(--wc-panel-bg,rgba(18,16,11,.96)),',
+      'var(--wc-panel-bg,rgba(18,16,11,.96))),#12100b!important;border-bottom:1px solid rgba(217,178,106,.22);',
+      'backdrop-filter:blur(14px);gap:8px;font-family:Georgia,"Noto Serif CJK SC","Songti SC",serif!important;',
+      'font-size:17px!important;font-weight:600!important;letter-spacing:.1em;color:var(--wc-accent,#d9b26a)!important}',
+      '.wc-panel__close{width:34px!important;height:34px!important;min-width:34px;font-size:18px!important;',
+      'display:inline-flex;align-items:center;justify-content:center;transition:background .16s,transform .16s}',
+      '.wc-panel__close:hover{background:rgba(217,178,106,.24)!important}',
+      '.wc-panel button:focus-visible,.wc-panel input:focus-visible,.wc-panel [role=button]:focus-visible{',
+      'outline:2px solid var(--wc-accent,#d9b26a)!important;outline-offset:2px!important;',
+      'box-shadow:0 0 0 4px rgba(217,178,106,.18)!important}',
+      '.wc-panel .wc-row{margin-bottom:8px!important;padding:0;border:0}',
+      '.wc-panel .wc-row__label{margin-bottom:6px!important;font-size:12.5px!important;letter-spacing:.02em;',
+      'align-items:center;gap:6px;color:var(--wc-panel-text,#f2ead8)}',
+      '.wc-panel .wc-row.bd2-group-start{position:relative;margin-top:15px!important;padding-top:14px!important;',
+      'border-top:1px solid rgba(217,178,106,.16)!important}',
+      '.wc-row.bd2-group-start::before{content:attr(data-bd2-group);display:block;margin:0 0 9px;font-size:10px;',
+      'line-height:1;font-weight:600;letter-spacing:.18em;color:rgba(217,178,106,.82);text-transform:uppercase}',
+      '.wc-panel .wc-row.bd2-pick-row{margin:0 0 10px!important}',
+      '.bd2-pick-row>.wc-row__label{margin:0 0 8px!important;justify-content:space-between;',
+      'font-family:Georgia,"Noto Serif CJK SC","Songti SC",serif!important;font-size:15px!important;',
+      'font-weight:600;letter-spacing:.06em;color:var(--wc-accent,#d9b26a)!important}',
+      '.bd2-pick-row>.wc-row__label>em{font-style:normal!important;font-family:ui-sans-serif,system-ui,sans-serif!important;',
+      'font-size:10px!important;font-weight:500!important;letter-spacing:.08em!important;padding:2px 7px!important;',
+      'opacity:1!important;border:1px solid rgba(217,178,106,.32)!important;border-radius:999px!important;',
+      'color:rgba(242,234,216,.78)!important}',
+      '.wc-panel .wc-seg{min-height:36px!important;padding:3px!important;background:rgba(0,0,0,.24)!important;',
+      'border:1px solid rgba(217,178,106,.16)!important;align-items:stretch!important}',
+      '.wc-panel .wc-seg__btn{min-height:28px!important;padding:6px 4px!important;font-size:12.5px!important;',
+      'border-radius:999px!important;transition:color .16s}',
+      '.wc-panel .wc-seg__btn:hover{color:#fff6df!important}',
+      '.wc-panel .wc-elems{display:flex!important;gap:6px!important;align-items:center;margin:6px 0 8px}',
+      '.wc-panel .wc-elems .wc-elem{flex:1 1 0;min-width:0;height:36px!important;min-height:36px!important;',
+      'aspect-ratio:auto!important;padding:6px!important;display:inline-flex;align-items:center;justify-content:center;',
+      'background:rgba(255,255,255,.035)!important;border:1px solid rgba(217,178,106,.24)!important;',
+      'transition:background .16s,border-color .16s}',
+      '.wc-panel .wc-elems .wc-elem:hover{background:rgba(217,178,106,.16)!important;',
+      'border-color:rgba(217,178,106,.6)!important}',
+      '.wc-panel .wc-numwrap{gap:4px!important}',
+      '.wc-panel .wc-num{width:54px!important;height:28px!important;padding:4px 6px!important;',
+      'font-size:12px!important;font-variant-numeric:tabular-nums!important;background:rgba(0,0,0,.26)!important;',
+      'color:var(--wc-panel-text,#f2ead8)!important;border:1px solid rgba(217,178,106,.4)!important}',
+      '.wc-panel .wc-num__unit{font-size:11px!important;opacity:.62!important}',
+      '.wc-panel .wc-row input[type=range]{accent-color:var(--wc-accent,#d9b26a)!important;',
+      'height:36px!important;margin:-8px 0!important}',
+      '.wc-panel .wc-list{padding:5px!important;background:rgba(0,0,0,.24)!important;',
+      'border:1px solid rgba(217,178,106,.22)!important;border-radius:14px!important;margin:0 0 4px!important}',
+      '.wc-panel .wc-list__item{min-height:38px;height:auto!important;padding:8px 10px!important;',
+      'font-size:13px!important;gap:8px;border-radius:999px!important}',
+      '.wc-panel .wc-list__item:hover{background:rgba(217,178,106,.1)!important}',
+      '.wc-panel .wc-list__item .bd2-heart{align-self:center;padding:6px 6px 6px 4px!important;margin-right:-4px}',
+      '.wc-panel .wc-listnav{display:grid!important;grid-template-columns:minmax(0,1fr) auto auto auto;',
+      'gap:6px!important;align-items:center!important;margin:4px 0 2px!important}',
+      '.wc-panel .wc-listnav .wc-hint{color:#b8ad94!important;opacity:1!important;',
+      'white-space:nowrap!important;overflow:hidden!important;',
+      'text-overflow:ellipsis!important;text-align:left!important}',
+      '.wc-panel .wc-listnav button.wc-listnav__btn{width:34px!important;height:34px!important;',
+      'min-width:34px;min-height:34px}',
+      '.bd2-tools{gap:8px!important;margin:0 0 8px!important}',
+      '.bd2-tools .bd2-random{flex:0 0 40px!important;width:40px!important;height:38px!important;',
+      'padding:0!important;display:inline-flex!important;align-items:center;justify-content:center;',
+      'background:rgba(0,0,0,.26)!important;border-color:rgba(217,178,106,.42)!important}',
+      '.bd2-random svg{width:16px;height:16px;display:block;fill:none;stroke:currentColor;stroke-width:2;',
+      'stroke-linecap:round;stroke-linejoin:round}',
+      '.bd2-tools .bd2-timer-toggle{display:inline-flex!important;align-items:center;justify-content:center;',
+      'gap:6px;min-height:38px!important;padding:8px 10px!important;line-height:1.1;',
+      'background:rgba(0,0,0,.26)!important;border-color:rgba(217,178,106,.42)!important}',
+      '.bd2-timer-icon{display:inline-flex;flex:none;align-items:center;justify-content:center}',
+      '.bd2-timer-icon svg{width:15px;height:15px;display:block;fill:none;stroke:currentColor;stroke-width:2;',
+      'stroke-linecap:round;stroke-linejoin:round}',
+      '.bd2-tools .bd2-timer-secs{min-height:38px!important;background:rgba(0,0,0,.26)!important;',
+      'border-color:rgba(217,178,106,.42)!important}',
+      '.wc-btn:not(.wc-btn--open){box-shadow:0 8px 24px rgba(0,0,0,.42),0 0 0 1px rgba(217,178,106,.34)!important}'
     ].join('');
     document.head.appendChild(st);
   }
@@ -156,6 +263,149 @@
     var filled = has.getAttribute('data-fill') === '1';
     if (filled !== on) {
       if (on) has.setAttribute('data-fill', '1'); else has.removeAttribute('data-fill');
+    }
+  }
+  function syncAttr(node, name, value) {
+    if (node && node.getAttribute(name) !== value) node.setAttribute(name, value);
+  }
+  function syncText(node, text) {
+    if (node && node.textContent !== text) node.textContent = text;
+  }
+  function toggleClass(node, name, on) {
+    if (!node) return;
+    if (node.classList.contains(name) !== !!on) node.classList.toggle(name, !!on);
+  }
+  function strokeSvg(paths) {
+    var ns = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+    paths.forEach(function (d) {
+      var p = document.createElementNS(ns, 'path');
+      p.setAttribute('d', d);
+      svg.appendChild(p);
+    });
+    return svg;
+  }
+  function shuffleSvg() {
+    return strokeSvg(['M16 3h5v5', 'M4 20 21 3', 'M21 16v5h-5', 'm15 15 6 6', 'm4 4 5 5']);
+  }
+  function clockSvg() {
+    return strokeSvg(['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z', 'M12 7v5l3 2']);
+  }
+  /* 面板顺序与分组：把 Vue 渲染的整行“角色选择”移到标题后，用 class 标记分组与可访问性。 */
+  function directRows(panel) {
+    var out = [];
+    for (var i = 0; i < panel.children.length; i++) {
+      var el = panel.children[i];
+      if (el.classList && el.classList.contains('wc-row')) out.push(el);
+    }
+    return out;
+  }
+  function decoratePanel() {
+    var panel = document.querySelector(SEL.panel);
+    if (!panel) return;
+    var lang = curLang();
+    if (document.documentElement) {
+      syncAttr(document.documentElement, 'lang', lang === 'zh' ? 'zh-CN' : lang);
+    }
+    var header = null;
+    for (var h = 0; h < panel.children.length; h++) {
+      if (panel.children[h].classList.contains('wc-panel__header')) { header = panel.children[h]; break; }
+    }
+    var rows = directRows(panel);
+    var pick = null;
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i].querySelector('.wc-list, .wc-elems, .wc-listnav')) { pick = rows[i]; break; }
+    }
+    if (pick) toggleClass(pick, 'bd2-pick-row', true);
+    if (header && pick && pick.previousElementSibling !== header) {
+      panel.insertBefore(pick, header.nextSibling);
+    }
+    if (header) {
+      var titleNode = null;
+      for (var s = 0; s < header.children.length; s++) {
+        if (header.children[s].tagName === 'SPAN') { titleNode = header.children[s]; break; }
+      }
+      syncText(titleNode, t('panelTitle'));
+      syncAttr(header.querySelector('.wc-panel__close'), 'aria-label', t('closeLabel'));
+    }
+    rows = directRows(panel);
+    var pickIdx = rows.indexOf(pick);
+    var stageRow = pickIdx >= 0 && rows[pickIdx + 1] ? rows[pickIdx + 1] : (pick ? null : rows[0]);
+    var voiceSeg = panel.querySelector('.bd2-voice-seg');
+    var voiceRow = voiceSeg && voiceSeg.parentNode && voiceSeg.parentNode.classList &&
+      voiceSeg.parentNode.classList.contains('wc-row') ? voiceSeg.parentNode : null;
+    var voiceIdx = rows.indexOf(voiceRow);
+    var soundRow = voiceIdx > 0 ? rows[voiceIdx - 1] : null;
+    var lastFps = -1;
+    for (var f = 0; f < rows.length; f++) {
+      if (rows[f].classList.contains('bd2-fps-row')) lastFps = f;
+    }
+    var panelRow = lastFps >= 0 && rows[lastFps + 1] ? rows[lastFps + 1] : null;
+    for (var c = 0; c < rows.length; c++) {
+      toggleClass(rows[c], 'bd2-group-start', false);
+      if (rows[c].hasAttribute('data-bd2-group')) {
+        rows[c].removeAttribute('data-bd2-group');
+        if (rows[c].getAttribute('role') === 'group') {
+          rows[c].removeAttribute('role');
+          rows[c].removeAttribute('aria-label');
+        }
+      }
+    }
+    function mark(row, label) {
+      if (!row) return;
+      toggleClass(row, 'bd2-group-start', true);
+      if (row.getAttribute('data-bd2-group') !== label) row.setAttribute('data-bd2-group', label);
+      syncAttr(row, 'role', 'group');
+      syncAttr(row, 'aria-label', label);
+    }
+    if (stageRow && stageRow !== pick) mark(stageRow, t('groupStage'));
+    if (soundRow && soundRow !== pick) mark(soundRow, t('groupSound'));
+    if (panelRow && panelRow !== pick) mark(panelRow, t('groupPanel'));
+
+    for (var ir = 0; ir < rows.length; ir++) {
+      var rowLabel = rows[ir].querySelector('.wc-row__label > span');
+      var rowText = rowLabel ? String(rowLabel.textContent || '').trim() : '';
+      if (!rowText) continue;
+      var range = rows[ir].querySelector('input[type=range]');
+      var num = rows[ir].querySelector('input.wc-num');
+      if (range) syncAttr(range, 'aria-label', rowText);
+      if (num) syncAttr(num, 'aria-label', t('numLabel', { label: rowText }));
+    }
+    var navButtons = panel.querySelectorAll('.wc-listnav__btn');
+    if (navButtons[0]) syncAttr(navButtons[0], 'aria-label', t('prevLabel'));
+    if (navButtons[1]) syncAttr(navButtons[1], 'aria-label', t('nextLabel'));
+
+    var segs = panel.querySelectorAll('.wc-seg');
+    for (var g = 0; g < segs.length; g++) {
+      var seg = segs[g];
+      if (!seg.getAttribute('role')) syncAttr(seg, 'role', 'group');
+      var segBtns = seg.querySelectorAll('.wc-seg__btn');
+      if (segBtns.length === 3 && !seg.classList.contains('bd2-voice-seg') &&
+          !seg.classList.contains('bd2-fps-seg')) {
+        syncAttr(seg, 'aria-label', t('langGroup'));
+      }
+      for (var b = 0; b < segBtns.length; b++) {
+        syncAttr(segBtns[b], 'aria-pressed', segBtns[b].classList.contains('wc-seg__btn--active') ? 'true' : 'false');
+      }
+    }
+    var elemBtns = panel.querySelectorAll('.wc-elem:not(.bd2-fav)');
+    var elemNames = ELEM_NAMES[lang] || ELEM_NAMES.zh;
+    for (var e = 0; e < elemBtns.length; e++) {
+      var elem = elemBtns[e];
+      var label = elemNames[e];
+      if (!label) { var img = elem.querySelector('img'); label = img ? (img.getAttribute('alt') || '') : ''; }
+      if (label) syncAttr(elem, 'aria-label', t('elemGroup') + ': ' + label);
+      syncAttr(elem, 'aria-pressed', elem.classList.contains('wc-elem--active') ? 'true' : 'false');
+    }
+    var items = panel.querySelectorAll('.wc-list__item');
+    for (var k = 0; k < items.length; k++) {
+      var activeItem = items[k].classList.contains('wc-list__item--active') ||
+        items[k].classList.contains('wc-list__item--selected');
+      if (activeItem) syncAttr(items[k], 'aria-current', 'true');
+      else if (items[k].hasAttribute('aria-current')) items[k].removeAttribute('aria-current');
     }
   }
   function toast(msg) {
@@ -424,6 +674,7 @@
       }
       var on = favs.has(id);
       setHeart(h, on);
+      syncAttr(h, 'aria-label', t('favAria', { name: cleanText(btn) }));
       if (h.classList.contains('on') !== on) h.classList.toggle('on', on);
     });
   }
@@ -494,6 +745,7 @@
     }
     var prev = document.createElement('button');
     prev.type = 'button';
+    prev.setAttribute('aria-label', t('prevLabel'));
     var prevTri = document.createElement('span');
     prevTri.className = 'bd2-tri bd2-tri--left'; prev.appendChild(prevTri);
     prev.addEventListener('click', function () {
@@ -501,6 +753,7 @@
     });
     var next = document.createElement('button');
     next.type = 'button';
+    next.setAttribute('aria-label', t('nextLabel'));
     var nextTri = document.createElement('span');
     nextTri.className = 'bd2-tri bd2-tri--right'; next.appendChild(nextTri);
     next.addEventListener('click', function () {
@@ -514,34 +767,36 @@
   function paintFavTab() {
     var row = document.querySelector('.wc-elems');
     if (!row) return;
-    var t = row.querySelector('.bd2-fav');
-    if (t) {
-      setHeart(t, favOnly);
-      if (t.classList.contains('on') !== favOnly) t.classList.toggle('on', favOnly);
-      if (t.classList.contains('wc-elem--active') !== favOnly) t.classList.toggle('wc-elem--active', favOnly);
-      return;
-    }
-    var b = document.createElement('button');
-    b.type = 'button'; b.className = 'wc-elem bd2-fav';
-    // Vue scoped 样式需要 data-v-xxx 属性，否则 .wc-elem 的盒子样式不生效
-    var ref = row.querySelector('.wc-elem');
-    if (ref) {
-      Array.prototype.forEach.call(ref.attributes, function (a) {
-        if (/^data-v-/.test(a.name) && !b.hasAttribute(a.name)) b.setAttribute(a.name, '');
+    var favBtn = row.querySelector('.bd2-fav');
+    if (!favBtn) {
+      favBtn = document.createElement('button');
+      favBtn.type = 'button'; favBtn.className = 'wc-elem bd2-fav';
+      // Vue scoped 样式需要 data-v-xxx 属性，否则 .wc-elem 的盒子样式不生效
+      var ref = row.querySelector('.wc-elem');
+      if (ref) {
+        Array.prototype.forEach.call(ref.attributes, function (a) {
+          if (/^data-v-/.test(a.name) && !favBtn.hasAttribute(a.name)) favBtn.setAttribute(a.name, '');
+        });
+      }
+      favBtn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        try {
+          if (!favOnly) {
+            favOnly = true; favPage = 1; save();
+            clearElemFilter();          // 清属性选择（异步，期间不自动退出）
+          } else { favOnly = false; save(); }
+          lastFavKey = ''; paintFavTab(); applyMode();
+        } catch (err) {}
       });
+      row.appendChild(favBtn);
     }
-    b.addEventListener('click', function (e) {
-      e.stopPropagation();
-      try {
-        if (!favOnly) {
-          favOnly = true; favPage = 1; save();
-          clearElemFilter();          // 清属性选择（异步，期间不自动退出）
-        } else { favOnly = false; save(); }
-        lastFavKey = ''; paintFavTab(); applyMode();
-      } catch (err) {}
-    });
-    row.appendChild(b);
-    paintFavTab();
+    setHeart(favBtn, favOnly);
+    if (favBtn.classList.contains('on') !== favOnly) favBtn.classList.toggle('on', favOnly);
+    if (favBtn.classList.contains('wc-elem--active') !== favOnly) {
+      favBtn.classList.toggle('wc-elem--active', favOnly);
+    }
+    syncAttr(favBtn, 'aria-label', t('favTab'));
+    syncAttr(favBtn, 'aria-pressed', favOnly ? 'true' : 'false');
   }
   function paintTools() {
     var panel = document.querySelector(SEL.panel);
@@ -555,13 +810,18 @@
       row.className = 'bd2-tools';
       var r = document.createElement('button');
       r.type = 'button'; r.className = 'bd2-random';
-      r.textContent = '🎲';
       r.addEventListener('click', function () { randomPick(); });
       row.appendChild(r);
       list.parentNode.insertBefore(row, list);
     }
     var rr = row.querySelector('.bd2-random');
-    if (rr && rr.textContent !== '🎲') rr.textContent = '🎲';
+    if (rr) {
+      if (!rr.querySelector('svg')) {
+        rr.textContent = '';
+        rr.appendChild(shuffleSvg());
+      }
+      syncAttr(rr, 'aria-label', t('randomLabel'));
+    }
   }
   function positionTools() {
     var r = document.querySelector('.bd2-tools');
@@ -625,8 +885,11 @@
     if (!timerOn) txt = t('timerOff');
     else if (panelVisible()) txt = t('timerWait');
     else txt = t('timerCount', { n: Math.max(0, Math.ceil((timerNextAt - Date.now()) / 1000)) });
-    if (b.textContent !== txt) b.textContent = txt;
-    if (b.classList.contains('on') !== timerOn) b.classList.toggle('on', timerOn);
+    txt = txt.replace(/^⏱\s*/, '');
+    var textNode = b.querySelector('.bd2-timer-text');
+    if (textNode) syncText(textNode, txt); else syncText(b, txt);
+    toggleClass(b, 'on', timerOn);
+    syncAttr(b, 'aria-pressed', timerOn ? 'true' : 'false');
   }
   function stopTimer() {
     if (timerHandle) { clearTimeout(timerHandle); timerHandle = null; }
@@ -661,6 +924,13 @@
     if (!row.querySelector('.bd2-timer-toggle')) {
       var btn = document.createElement('button');
       btn.type = 'button'; btn.className = 'bd2-timer-toggle';
+      var icon = document.createElement('span');
+      icon.className = 'bd2-timer-icon';
+      icon.setAttribute('aria-hidden', 'true');
+      icon.appendChild(clockSvg());
+      var textNode = document.createElement('span');
+      textNode.className = 'bd2-timer-text';
+      btn.appendChild(icon); btn.appendChild(textNode);
       btn.addEventListener('click', function () {
         timerOn = !timerOn; save(); paintTimer();
         if (timerOn) startTimer(); else stopTimer();
@@ -675,11 +945,11 @@
       });
       row.appendChild(btn); row.appendChild(step);
     }
-    var b = row.querySelector('.bd2-timer-toggle');
     paintTimerLabel();
     var i2 = row.querySelector('.bd2-timer-secs');
     var label = secsLabel(timerSecs);
-    if (i2 && i2.textContent !== label) i2.textContent = label;
+    syncText(i2, label);
+    syncAttr(i2, 'aria-label', t('secsAria', { s: label }));
   }
   async function randomPick(quiet) {
     var ids = candidates();
@@ -715,6 +985,7 @@
     if (!DB) return;
     if (!document.querySelector(SEL.panel)) return;
     stripTitles();
+    decoratePanel();
     if (favOnly && !pendingClear && activeElem()) { favOnly = false; save(); }
     paintFavTab(); paintTools(); paintTimer(); paintHearts(); applyMode();
   }

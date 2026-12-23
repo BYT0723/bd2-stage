@@ -52,35 +52,35 @@
 				"order": 105,
 				"text": "主题色 (Accent Color)",
 				"type": "color",
-				"value": "0.309804 0.274510 0.898039"
+				"value": "0.850980 0.698039 0.415686"
 			},
 			"uiButtonBg": {
 				"index": 6,
 				"order": 106,
 				"text": "悬浮球底色 (Ball Background)",
 				"type": "color",
-				"value": "0.929412 0.929412 0.929412"
+				"value": "0.109804 0.090196 0.062745"
 			},
 			"uiButtonDot": {
 				"index": 7,
 				"order": 107,
 				"text": "悬浮球圆点 (Ball Dot)",
 				"type": "color",
-				"value": "0.247059 0.247059 0.274510"
+				"value": "0.850980 0.698039 0.415686"
 			},
 			"uiPanelBg": {
 				"index": 8,
 				"order": 108,
 				"text": "面板底色 (Panel Background)",
 				"type": "color",
-				"value": "0.980392 0.980392 0.980392"
+				"value": "0.070588 0.062745 0.043137"
 			},
 			"uiPanelText": {
 				"index": 9,
 				"order": 109,
 				"text": "面板文字 (Panel Text)",
 				"type": "color",
-				"value": "0.121569 0.160784 0.215686"
+				"value": "0.949020 0.917647 0.847059"
 			},
 			"volume": {
 				"fraction": false,

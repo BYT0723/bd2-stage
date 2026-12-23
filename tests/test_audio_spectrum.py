@@ -12,7 +12,8 @@ const vm = require('vm');
 const source = fs.readFileSync(process.argv[1], 'utf8');
 
 function host(withApi) {
-  const calls = { registrations: 0, bars: [], listener: null, events: {} };
+  const calls = { registrations: 0, bars: [], listener: null, events: {}, fills: [], strokes: [],
+    shadows: [], light: false };
   const ctx = {
     clearRect() { this.bars.length = 0; },
     beginPath() {},
@@ -20,6 +21,11 @@ function host(withApi) {
     lineTo() {},
     stroke() {},
     setTransform() {},
+    get fillStyle() { return this._fill; },
+    set fillStyle(value) { this._fill = value; calls.fills.push(value); },
+    get strokeStyle() { return this._stroke; },
+    set strokeStyle(value) { this._stroke = value; calls.strokes.push(value); },
+    set shadowColor(value) { calls.shadows.push(value); },
     fillRect(x, y, w, h) { this.bars.push({ x, y, w, h }); },
     bars: calls.bars
   };
@@ -60,6 +66,7 @@ function host(withApi) {
   const window = {
     innerWidth: 1280, innerHeight: 720, devicePixelRatio: 1,
     addEventListener(name, callback) { calls.events[name] = callback; },
+    matchMedia() { return { matches: calls.light }; }
   };
   if (withApi) {
     window.wallpaperRegisterAudioListener = (callback) => {
@@ -93,6 +100,13 @@ try { supported.calls.listener([0.5]); } catch (_) { malformedSafe = false; }
 supported.slot.rect.width = 180;
 supported.calls.events.resize();
 const resizedWidth = supported.canvas.width;
+supported.calls.light = true;
+supported.calls.listener(samples);
+const lightValid = {
+  fills: supported.calls.fills.slice(),
+  strokes: supported.calls.strokes.slice(),
+  shadows: supported.calls.shadows.slice()
+};
 
 const unsupported = host(false);
 vm.runInContext(source, unsupported.sandbox);
@@ -100,6 +114,7 @@ console.log(JSON.stringify({
   valid,
   resizedWidth,
   malformedSafe,
+  lightValid,
   unsupportedCanvasCount: unsupported.wrapper.children.filter((node) => node === unsupported.canvas).length
 }));
 """
@@ -123,4 +138,11 @@ def test_audio_spectrum_contract():
     assert data["valid"]["slotDisplay"] == "block", "valid audio should reveal the integrated spectrum row"
     assert data["resizedWidth"] <= 180, "canvas must resize with the compact media slot"
     assert data["malformedSafe"], "malformed host audio must not throw"
-    assert data["unsupportedCanvasCount"] == 0, "unsupported hosts must not show fake spectrum"
+    assert "#e7bf8f" in data["lightValid"]["fills"], "dark spectrum bars must use warm champagne rose-gold"
+    assert any("rgba(217, 178, 106" in s for s in data["lightValid"]["strokes"]), \
+        "dark spectrum baseline must be gold"
+    assert "#9c6b4f" in data["lightValid"]["fills"], "light paper spectrum bars must use bronze ink"
+    assert any("rgba(132, 96, 46" in s for s in data["lightValid"]["strokes"]), \
+        "light spectrum baseline must darken for parchment contrast"
+    assert "unsupportedCanvasCount" in data and data["unsupportedCanvasCount"] == 0, \
+        "unsupported hosts must not show fake spectrum"

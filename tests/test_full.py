@@ -204,6 +204,41 @@ def test_memory_patches():
     assert "关闭无用 MSAA/深度缓冲" in p, "patch.py 未登记 MSAA/深度缓冲补丁"
     assert "图层高亮画布按需创建" in p, "patch.py 未登记 overlay 画布补丁"
 
+def test_gilded_we_defaults():
+    """Wallpaper Engine 首次打开必须直接得到墨金主题，而不是旧版浅底紫色控件。"""
+    props = json.loads((ROOT / "project.json").read_text())["general"]["properties"]
+
+    def close_color(name, hex_color):
+        want = [int(hex_color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        got = [float(part) for part in props[name]["value"].split()]
+        assert len(got) == 3, f"{name} 必须是 RGB 三元组"
+        assert all(abs(a - b) < 0.002 for a, b in zip(got, want)), \
+            f"{name} 默认色应为 {hex_color}，实际 {props[name]['value']}"
+
+    close_color("uiAccent", "#d9b26a")
+    close_color("uiButtonBg", "#1c1710")
+    close_color("uiButtonDot", "#d9b26a")
+    close_color("uiPanelBg", "#12100b")
+    close_color("uiPanelText", "#f2ead8")
+    assert props["roleOffsetX"]["value"] == 5 and props["roleOffsetY"]["value"] == -5, \
+        "默认偏移应为 5% / -5%（raw percent，与滑块范围 -50..50 一致）"
+    assert props["roleScale"]["value"] == 80, "默认角色缩放保持 80%"
+
+
+def test_bundle_offset_and_ball_geometry_patches():
+    js = (ASSETS / "index-Dsqno3tX.js").read_text()
+    assert "function bd2Pct(" in js, "偏移输入换算补丁缺失（typed 5% 曾存成 0.05 并显示 500%）"
+    assert "value:ie(V(t).roleOffsetX/100)" in js, "水平偏移显示曾把 5 乘成 500%"
+    assert "value:ie(V(t).roleOffsetY/100)" in js, "垂直偏移显示曾把 -5 乘成 -500%"
+    assert "onChange:i[3]||=e=>bd2Pct(V(t),`roleOffsetX`,e,-50,50)" in js, \
+        "水平偏移数字输入必须按 raw percent 写回"
+    assert "onChange:i[5]||=e=>bd2Pct(V(t),`roleOffsetY`,e,-50,50)" in js, \
+        "垂直偏移数字输入必须按 raw percent 写回"
+    assert "Ky=24,qy=70" in js, "悬浮球自动停靠时应保留约 24px 可见月牙"
+    assert "r=G(()=>M_(t.nameLang)),i=34,a=B(!1)" in js, \
+        "悬浮球悬停应展开到约 34px，比停靠更明显"
+
+
 def test_camera_resize_fix():
     """xwallpaper 首次设壁纸人物很小、刷新才好：webkit 窗口先小后大，
     success 按小画布算出 _e 后 resize 不重算，人物按 vh0/vh1 缩小。

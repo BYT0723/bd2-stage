@@ -338,6 +338,39 @@ PATCHES = [
         "let e=l.value;if(!e||!i.value||!z)return;",
         "图层高亮画布按需创建",
     ),
+    # 偏移滑块存 raw percent（几何直接 /100），但通用数字输入 ae() 按 fraction 存且
+    # 显示 ie(x) 再乘 100：WE 默认 5 会显示成 500%，手输 5 又会存成 0.05。
+    # 显示与数字输入统一走“raw percent ↔ 显示百分数”的 bd2Pct。
+    (
+        "function ie(e){let t=Math.round(Number(e)*1e3)/10;"
+        "return Number.isInteger(t)?String(t):t.toFixed(1)}",
+        "function ie(e){let t=Math.round(Number(e)*1e3)/10;"
+        "return Number.isInteger(t)?String(t):t.toFixed(1)}"
+        "function bd2Pct(e,t,n,r,i){var a=e,o=n.target,"
+        "c=parseFloat(String(o.value||'').replace(/[^0-9.-]/g,''));"
+        "if(!isFinite(c)){o.value=ie((Number(a[t])||0)/100);return}"
+        "var l=Math.max(r,Math.min(i,c));a[t]=l,o.value=ie(l/100)}",
+        "偏移百分比输入 helper",
+    ),
+    (
+        "value:ie(V(t).roleOffsetX),onChange:i[3]||=e=>ae(V(t),`roleOffsetX`,e,-50,50)",
+        "value:ie(V(t).roleOffsetX/100),"
+        "onChange:i[3]||=e=>bd2Pct(V(t),`roleOffsetX`,e,-50,50)",
+        "水平偏移显示/输入",
+    ),
+    (
+        "value:ie(V(t).roleOffsetY),onChange:i[5]||=e=>ae(V(t),`roleOffsetY`,e,-50,50)",
+        "value:ie(V(t).roleOffsetY/100),"
+        "onChange:i[5]||=e=>bd2Pct(V(t),`roleOffsetY`,e,-50,50)",
+        "垂直偏移显示/输入",
+    ),
+    # 自动缩进时球只露 8px，像屏幕缺口而不是入口；停靠保留 24px 月牙、悬停 34px。
+    ("Ky=8,qy=70", "Ky=24,qy=70", "悬浮球停靠可见宽度"),
+    (
+        "r=G(()=>M_(t.nameLang)),i=Uy/3,a=B(!1)",
+        "r=G(()=>M_(t.nameLang)),i=34,a=B(!1)",
+        "悬浮球悬停展开宽度",
+    ),
 ]
 
 def normalize(js):

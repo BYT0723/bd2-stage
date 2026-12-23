@@ -194,6 +194,30 @@ def test_now_playing_contract():
     assert data["initialMedia"]["slotOwnedByCard"], "spectrum mount point must stay inside the card"
     assert "max-width:min(320px" in data["initialMedia"]["style"], \
         "unified media card must stay compact"
+    style = data["initialMedia"]["style"]
+    assert ".bd2-clock-rule{display:block" in style, \
+        "clock needs a visible hairline anchor instead of a 0x0 rule element"
+    assert "rgba(217,178,106" in style and "Georgia" in style, \
+        "dark HUD/clock must use the gilded serif family"
+    assert "rgba(249,243,231,.9)" in style and "#2d2114" in style, \
+        "light HUD must become a readable paper slip with dark ink text"
+    assert ".bd2-paper-theme .bd2-now-playing" in style and \
+        "html:not(.bd2-ink-theme) .bd2-now-playing" in style, \
+        "HUD theme must follow the actual stage material, not OS theme alone"
+    assert ".bd2-paper-theme .bd2-now-playing{color:#32271a;text-shadow:none;" \
+        "border-color:rgba(132,96,46,.38);background:linear-gradient(135deg," \
+        "rgba(249,243,231,.9),rgba(238,227,208,.82));" in style, \
+        "paper card background must stay inside the scoped rule"
+    assert ".bd2-paper-theme background" not in style, \
+        "scoped light rules must not prefix declarations as selectors"
+    assert "syncPaperTheme" in SCRIPT.read_text() and "data-img" in SCRIPT.read_text(), \
+        "URL HUD must detect a dark WE spotlight background and keep the ink-card variant"
+    nw = SCRIPT.read_text()
+    assert "isPaperStage" in nw and "__bd2PaperTheme" in nw, \
+        "current stage theme must be shared with spectrum and decoration scripts"
+    assert "body:has(.wc-panel) .bd2-clock{opacity:0!important;visibility:hidden!important}" in style, \
+        "open settings panel must hide the clock so it cannot ghost through the translucent panel"
+    assert "wallpaperPropertyListener" in nw, "must sync the theme when WE background props change"
     assert data["clockRole"] == "timer", "clock should expose a non-live timer role"
     assert "@media(prefers-color-scheme:light)" in SCRIPT.read_text(), \
         "light-mode typography needs a contrast-safe palette"

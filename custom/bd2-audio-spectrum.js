@@ -79,6 +79,12 @@
     return true;
   }
 
+  function isLight() {
+    if (typeof window.__bd2PaperTheme === 'boolean') return window.__bd2PaperTheme;
+    try { return typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-color-scheme: light)').matches; } catch (e) { return false; }
+  }
+
   function drawBars(boxHeight) {
     if (!ctx || !canvas || !width) return;
     var h = boxHeight || canvas.height / pixelRatio;
@@ -87,16 +93,17 @@
     var span = width - left * 2;
     var step = span / BAND_COUNT;
     var barWidth = Math.max(2, step * 0.48);
+    var light = isLight();
 
     ctx.clearRect(0, 0, width, h);
     ctx.beginPath();
     ctx.moveTo(left, baseline + 1);
     ctx.lineTo(width - left, baseline + 1);
-    ctx.strokeStyle = 'rgba(255, 105, 169, 0.48)';
+    ctx.strokeStyle = light ? 'rgba(132, 96, 46, 0.42)' : 'rgba(217, 178, 106, 0.40)';
     ctx.lineWidth = 1;
     ctx.stroke();
-    ctx.fillStyle = '#ff78b5';
-    ctx.shadowColor = '#ff4d9a';
+    ctx.fillStyle = light ? '#9c6b4f' : '#e7bf8f';
+    ctx.shadowColor = light ? 'rgba(156, 107, 79, 0.22)' : 'rgba(217, 150, 96, 0.55)';
     ctx.shadowBlur = Math.min(14, h * 0.12);
 
     for (var i = 0; i < BAND_COUNT; i++) {

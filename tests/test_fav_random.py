@@ -89,6 +89,65 @@ def test_versions_stamped():
         h = hashlib.sha256((LIVE / "assets" / name).read_bytes()).hexdigest()[:10]
         assert m.group(1) == h, f"{name} 版本号与内容不一致（缓存不会刷新）"
 
+def test_gilded_panel_contract():
+    s = (CUSTOM / "bd2-fav-random.js").read_text()
+    for token in [
+        ".wc-pageslab{display:none!important}",
+        "scrollbar-width:thin!important",
+        "width:clamp(304px,19vw,380px)!important",
+        "right:76px!important",
+        ".wc-panel__header{position:sticky!important",
+        ".wc-row.bd2-pick-row",
+        "bd2-group-start",
+        "data-bd2-group",
+        "decoratePanel",
+        "panel.insertBefore(pick, header.nextSibling)",
+        "groupStage: '舞台'",
+        "focus-visible",
+        "aria-pressed",
+        "aria-current",
+        "shuffleSvg",
+        "clockSvg",
+        "bd2-timer-icon",
+        "syncAttr(rr, 'aria-label', t('randomLabel'))",
+        "syncAttr(i2, 'aria-label', t('secsAria', { s: label }))",
+        ".wc-panel .wc-listnav{display:grid!important",
+        "text-overflow:ellipsis!important"
+    ]:
+        assert token in s, f"缺镀金面板契约: {token}"
+    assert "panelTitle: '舞台设置'" in s and "panelTitle: 'Stage Settings'" in s, \
+        "panel title must localize across UI languages"
+    assert s.index("decoratePanel();") < s.index("paintFavTab(); paintTools(); paintTimer();"), \
+        "ensure() must order/group the panel before injecting controls"
+    assert r"txt.replace(/^⏱\s*/, '')" in s, \
+        "timer emoji must be stripped from visible text and replaced by the clock SVG"
+    assert ".wc-panel .wc-listnav .wc-hint{color:#b8ad94!important;opacity:1!important;" in s, \
+        "hint text needs >=4.5:1 contrast over a bright wallpaper behind the translucent panel"
+    assert "font-size:10px!important;font-weight:500!important;" in s and \
+        "opacity:1!important;border:1px solid rgba(217,178,106,.32)!important;" in s, \
+        "local-assets badge must keep its compact style and readable contrast"
+    assert "rr.textContent = '🎲'" not in s, "random button must use an inline SVG, not an OS-dependent emoji"
+    for token in [
+        "prevLabel: '上一页'", "nextLabel: 'Next page'",
+        "numLabel: '{label} 数值'",
+        "syncAttr(document.documentElement, 'lang'",
+        "syncAttr(range, 'aria-label', rowText)",
+        "syncAttr(num, 'aria-label', t('numLabel', { label: rowText }))",
+        "syncAttr(navButtons[0], 'aria-label', t('prevLabel'))",
+        "syncAttr(navButtons[1], 'aria-label', t('nextLabel'))",
+        "prev.setAttribute('aria-label', t('prevLabel'))",
+        "next.setAttribute('aria-label', t('nextLabel'))"
+    ]:
+        assert token in s, f"缺无障碍标签契约: {token}"
+    root = CUSTOM.parent
+    template_html = (root / "templates" / "index.html").read_text()
+    assert '<html lang="zh-CN">' in template_html and \
+        '<html lang="zh-CN">' in (root / "index.html").read_text(), \
+        "document language must be declared in template and stamped index"
+    assert '<main id="app"></main>' in template_html and "<h1 " in template_html, \
+        "stage must expose one main landmark and one document heading"
+
+
 def test_bg_theme_script():
     s = (CUSTOM / "bd2-bg-theme.js").read_text()
     assert "prefers-color-scheme" in s, "必须按系统配色选背景"
