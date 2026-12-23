@@ -137,8 +137,8 @@ def main():
     if websocket is None:
         print("SKIP fps_check: 缺 websocket-client（pip install websocket-client）")
         return 0
-    if not (ROOT / "index.html").exists() or not (ROOT / "assets" / "bd2-fps.js").exists():
-        print("SKIP fps_check: 先跑 make patch / tools/stamp.py")
+    if not (ROOT / "index.html").exists() or not (ROOT / "assets" / "viewer-build.json").exists():
+        print("SKIP fps_check: 先跑 make build / tools/stamp.py")
         return 0
 
     class Quiet(SimpleHTTPRequestHandler):

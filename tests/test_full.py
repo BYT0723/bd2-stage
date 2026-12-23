@@ -163,7 +163,10 @@ def test_project_properties_gilded_and_layers():
     assert PROPS["shadowScale"]["value"] == 100
     assert PROPS["foregroundOpacity"]["value"] == 45
     assert PROPS["background"]["type"] == "file" and PROPS["foreground"]["type"] == "file"
-    assert "background_dark" not in PROPS and "foreground_dark" not in PROPS
+    assert PROPS["background"]["value"] == "" and PROPS["background_dark"]["value"] == ""
+    assert PROPS["background_dark"]["type"] == "file"
+    assert "浅色" in PROPS["background"]["text"] and "深色" in PROPS["background_dark"]["text"]
+    assert "foreground_dark" not in PROPS
     assert "logoScale" not in PROPS
     for path in sorted((ROOT / "backgrounds").glob("bd2-light-*-2560x1440.jpg")):
         assert path.stat().st_size < 1024 * 1024, f"{path.name} too large"
@@ -186,3 +189,5 @@ def test_readme_and_commands():
     assert "sync:" in makefile and "gen_characters.py" not in makefile
     assert "Wallpaper Engine" in readme and "wallpaperRegisterAudioListener" in readme
     assert "wallpaperRegisterMediaPropertiesListener" in readme
+    assert "深色模式背景" in readme and "韩语" in readme
+    assert "中 / 日 / 英三语" not in readme and "背景图片" not in readme

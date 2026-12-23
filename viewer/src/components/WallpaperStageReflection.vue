@@ -80,11 +80,21 @@ function hideReflection() {
   visible.value = false
   canvasStyle.display = 'none'
   liveSource = null
+  stopLive()
 }
 
 function showReflection() {
   visible.value = true
   canvasStyle.display = 'block'
+}
+
+function releaseSample() {
+  if (sample) {
+    sample.width = 0
+    sample.height = 0
+  }
+  sample = null
+  sampleContext = null
 }
 
 function ensureSample(width: number, height: number): boolean {
@@ -113,12 +123,13 @@ function findFootRow(context: CanvasRenderingContext2D, width: number, height: n
 }
 
 function failReflection() {
+  liveSource = null
+  stopLive()
   if (reflectionAttempts < REFLECTION_RETRIES) {
     retryReflection()
     return
   }
   reflectionFailed = true
-  liveSource = null
   hideReflection()
 }
 
@@ -150,9 +161,13 @@ function drawLiveReflection() {
   }
 }
 
+function liveAllowed() {
+  return !destroyed && !reducedMotion.value && visible.value && !!liveSource && !reflectionFailed
+}
+
 function liveTick(t: number) {
   liveRafId = null
-  if (destroyed || reducedMotion.value) return
+  if (!liveAllowed()) return
   if (!document.visibilityState || document.visibilityState !== 'hidden') {
     if (!lastLiveAt || t - lastLiveAt > 1000) lastLiveAt = t
     const cadence = reflectionLiveCadence({
@@ -165,18 +180,29 @@ function liveTick(t: number) {
       drawLiveReflection()
     }
   }
-  startLive()
+  if (liveAllowed()) startLive()
 }
 
 function startLive() {
-  if (liveRafId !== null || destroyed || reducedMotion.value || typeof requestAnimationFrame !== 'function') return
+  if (liveRafId !== null || !liveAllowed() || document.visibilityState === 'hidden' || typeof requestAnimationFrame !== 'function') return
   liveRafId = requestAnimationFrame(liveTick)
 }
 
+function onVisibilityChange() {
+  if (destroyed) return
+  if (document.visibilityState === 'hidden') {
+    stopLive()
+  } else {
+    lastLiveAt = 0
+    startLive()
+  }
+}
+
 function retryReflection() {
+  liveSource = null
+  stopLive()
   if (reflectionAttempts >= REFLECTION_RETRIES) {
     reflectionFailed = true
-    liveSource = null
     hideReflection()
     return
   }
@@ -263,7 +289,13 @@ function captureReflection() {
 function scheduleReflection() {
   if (destroyed || reducedMotion.value || !canvasRef.value || !wrapper()) return
   const source = findSource()
-  if (!source) return
+  if (!source) {
+    liveSource = null
+    stopLive()
+    return
+  }
+  liveSource = null
+  stopLive()
   clearTimer()
   reflectionAttempts = 0
   reflectionFailed = false
@@ -307,7 +339,6 @@ watch(reducedMotion, reduced => {
         observer.observe(wrapper()!, { childList: true, subtree: true })
       }
       checkSource()
-      startLive()
     })
   }
 })
@@ -317,8 +348,9 @@ watch(
   () => [store.selectedCharacterId, store.stageEntryToken] as const,
   () => {
     lastSource = null
+    liveSource = null
+    stopLive()
     scheduleReflection()
-    startLive()
   },
 )
 
@@ -332,16 +364,17 @@ onMounted(() => {
     observer.observe(wrapper()!, { childList: true, subtree: true })
   }
   window.addEventListener('resize', handleResize)
-  startLive()
-  if (!liveSource) scheduleReflection()
+  document.addEventListener('visibilitychange', onVisibilityChange)
 })
 
 onBeforeUnmount(() => {
   destroyed = true
   clearTimer()
   stopLive()
+  releaseSample()
   observer?.disconnect()
   observer = null
   window.removeEventListener('resize', handleResize)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
 })
 </script>

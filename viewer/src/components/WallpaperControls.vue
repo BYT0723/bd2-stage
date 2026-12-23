@@ -314,7 +314,7 @@
           <span>{{ store.ballAutoHide ? '已开启' : '已关闭' }}</span>
         </label>
       </div>
-      <button id="bd2-group-panel-6" class="wc-reset wc-reset--ghost" type="button" @click="resetBallPosition">
+      <button id="bd2-group-panel-6" class="wc-reset wc-reset--ghost" type="button" data-bd2-group-member="panel" @click="resetBallPosition">
         重置悬浮按钮位置
       </button>
       <button class="wc-pageslab wc-pageslab--bottom" type="button" aria-label="滚动到底部" @click="scrollPanelTo(1)">
@@ -340,7 +340,9 @@ import {
   BALL_DOCK_VISIBLE_WIDTH,
   BALL_HOVER_WIDTH,
   BALL_SIZE,
+  clampBallPosition as clampBallToViewport,
   clampOffsetPercent,
+  defaultBallPosition,
   formatOffsetPercent,
   parseOffsetPercent,
 } from '@/utils/wallpaperControls'
@@ -397,10 +399,11 @@ const rootStyle = computed(() => ({
 
 const innerWidth = ref(typeof window === 'undefined' ? 1440 : window.innerWidth)
 const innerHeight = ref(typeof window === 'undefined' ? 900 : window.innerHeight)
-const ballPos = reactive({
-  x: Math.max(0, innerWidth.value - BALL_DOCK_VISIBLE_WIDTH),
-  y: Math.max(0, (innerHeight.value - BALL_SIZE) / 2),
-  side: 'right' as 'left' | 'right',
+const initialBall = defaultBallPosition(innerWidth.value, innerHeight.value, store.ballAutoHide)
+const ballPos = reactive<{ x: number; y: number; side: 'left' | 'right' }>({
+  x: initialBall.x,
+  y: initialBall.y,
+  side: initialBall.side,
 })
 const dragging = ref(false)
 const hovered = ref(false)
@@ -410,24 +413,18 @@ let dragStart = { pointerX: 0, pointerY: 0, x: 0, y: 0 }
 let dragMoved = false
 
 function clampBallPosition(x: number, y: number) {
-  const margin = 4
-  return {
-    x: Math.min(Math.max(x, -BALL_SIZE + BALL_DOCK_VISIBLE_WIDTH), innerWidth.value - BALL_DOCK_VISIBLE_WIDTH),
-    y: Math.min(Math.max(y, margin), Math.max(margin, innerHeight.value - BALL_SIZE - margin)),
-  }
-}
-
-function dockDefaultPosition() {
-  ballPos.side = 'right'
-  const next = clampBallPosition(innerWidth.value - BALL_DOCK_VISIBLE_WIDTH, (innerHeight.value - BALL_SIZE) / 2)
-  ballPos.x = next.x
-  ballPos.y = next.y
+  return clampBallToViewport(x, y, innerWidth.value, innerHeight.value, store.ballAutoHide)
 }
 
 function resetBallPosition() {
-  ballPos.x = Math.max(0, innerWidth.value - (store.ballAutoHide ? BALL_DOCK_VISIBLE_WIDTH : BALL_SIZE))
-  ballPos.y = Math.max(0, (innerHeight.value - BALL_SIZE) / 2)
-  ballPos.side = 'right'
+  const next = defaultBallPosition(innerWidth.value, innerHeight.value, store.ballAutoHide)
+  ballPos.x = next.x
+  ballPos.y = next.y
+  ballPos.side = next.side
+}
+
+function dockDefaultPosition() {
+  resetBallPosition()
 }
 
 const ballStyle = computed(() => {

@@ -108,12 +108,13 @@ export function createFpsScheduler(
   }
 
   function wrapRaf(callback: RafCallback) {
-    if (!activeTarget && !idleTarget) return realRaf(callback)
-    const node: RafNode = { id: nextNodeId++, cb: callback, canceled: false }
-    nodes[node.id] = node
+    // Negative IDs keep wrapped handles separate from native positive browser IDs.
+    const id = -nextNodeId++
+    const node: RafNode = { id, cb: callback, canceled: false }
+    nodes[id] = node
     queue.push(node)
     schedule()
-    return node.id
+    return id
   }
 
   function wrapCaf(id: number) {

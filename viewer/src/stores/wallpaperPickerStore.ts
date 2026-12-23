@@ -23,7 +23,6 @@ import {
 export interface RandomJump {
   id: string
   page: number
-  jumped: boolean
 }
 
 let timerHandle: ReturnType<typeof setTimeout> | null = null
@@ -137,15 +136,23 @@ export const useWallpaperPickerStore = defineStore('wallpaperPickerStore', {
       }
       this.timerNextAt = 0
     },
-    startTimer() {
+    startTimer(remainingMs?: number) {
       this.stopTimer()
       if (!this.timerOn) return
+      const delay = typeof remainingMs === 'number' && Number.isFinite(remainingMs)
+        ? Math.max(0, remainingMs)
+        : this.timerSecs * 1000
       this.now = Date.now()
-      this.timerNextAt = this.now + this.timerSecs * 1000
-      timerHandle = setTimeout(() => this.timerFire(), this.timerSecs * 1000)
+      this.timerNextAt = this.now + delay
+      timerHandle = setTimeout(() => this.timerFire(), delay)
       timerUiHandle = setInterval(() => {
         this.now = Date.now()
       }, 500)
+    },
+    resumeTimer() {
+      if (!this.timerOn) return
+      const remaining = this.timerNextAt > 0 ? this.timerNextAt - Date.now() : this.timerSecs * 1000
+      this.startTimer(remaining)
     },
     timerFire() {
       timerHandle = null
@@ -194,13 +201,11 @@ export const useWallpaperPickerStore = defineStore('wallpaperPickerStore', {
       this.setCharacter(id)
       const pageNow = Math.floor(ids.indexOf(id) / PICKER_PAGE_SIZE) + 1
       const pageTotal = pageCount(ids.length)
-      const jumped = ids.includes(id)
       if (this.favoriteOnly) this.favPage = Math.min(Math.max(1, pageNow), pageTotal)
       else this.listPage = Math.min(Math.max(1, pageNow), pageTotal)
       this.lastJump = {
         id,
         page: this.favoriteOnly ? this.favPage : this.listPage,
-        jumped,
       }
       this.persist()
       if (quiet) return
@@ -210,16 +215,12 @@ export const useWallpaperPickerStore = defineStore('wallpaperPickerStore', {
       const where = translate(characterStore.nameLang, 'lp')
         + translate(characterStore.nameLang, 'pageShort', { a: page, b: pageTotal })
         + translate(characterStore.nameLang, 'rp')
-      this.showToast(
-        jumped
-          ? translate(characterStore.nameLang, 'picked') + name + where
-          : translate(characterStore.nameLang, 'locateFail') + where,
-      )
+      this.showToast(translate(characterStore.nameLang, 'picked') + name + where)
     },
     installLifecycle() {
       if (visibilityHandler) window.removeEventListener('visibilitychange', visibilityHandler)
       visibilityHandler = () => {
-        if (this.timerOn && !document.hidden) this.startTimer()
+        if (this.timerOn && !document.hidden) this.resumeTimer()
       }
       window.addEventListener('visibilitychange', visibilityHandler)
       const store = this

@@ -181,7 +181,7 @@ try {
   props.applyWallpaperProperties(target, settings, { audioLanguage: 'bogus', fps: 'nope', background: '' })
   assert.equal(settings.audioLanguage, 'KR')
   assert.equal(target.fps, 60)
-  assert.equal(target.customBackgroundImage, null)
+  assert.equal(target.customBackgroundImage, prefs.DEFAULT_BACKGROUND_LIGHT)
   assert.equal(target.customBackgroundVideo, null)
 
   // Uploaded custom char defaults + 234 legacy names/elements.

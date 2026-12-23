@@ -19,7 +19,7 @@ export const ELEMENT_LABELS: Record<NameLanguage, Record<CharacterElement, strin
 export type MessageKey =
   | 'timerOff' | 'timerWait' | 'timerCount' | 'durSec' | 'durMin' | 'durHour' | 'durMinSec'
   | 'favEmpty' | 'pageInfo' | 'pageShort' | 'lp' | 'rp' | 'emptyFav' | 'emptyList'
-  | 'picked' | 'locateFail' | 'panelTitle' | 'closeLabel' | 'randomLabel' | 'secsAria'
+  | 'picked' | 'panelTitle' | 'closeLabel' | 'randomLabel' | 'secsAria'
   | 'favTab' | 'favAria' | 'groupStage' | 'groupSound' | 'groupPanel'
   | 'expandLabel' | 'collapseLabel' | 'langGroup' | 'elemGroup' | 'prevLabel' | 'nextLabel'
   | 'numLabel'
@@ -31,7 +31,7 @@ const I18N: Record<NameLanguage, Record<MessageKey, string>> = {
     favEmpty: '还没有收藏，给喜欢的角色点颗❤吧',
     pageInfo: '第 {a}/{b} 页 · 共 {n} 个', pageShort: '第 {a}/{b} 页', lp: '（', rp: '）',
     emptyFav: '收藏夹是空的', emptyList: '当前列表是空的',
-    picked: '随机：', locateFail: '定位失败',
+    picked: '随机：',
     panelTitle: '舞台设置', closeLabel: '关闭设置', randomLabel: '随机选一个角色',
     secsAria: '切换随机间隔（当前 {s}）', favTab: '收藏夹', favAria: '收藏 {name}',
     groupStage: '舞台', groupSound: '声音与帧率', groupPanel: '面板',
@@ -45,7 +45,7 @@ const I18N: Record<NameLanguage, Record<MessageKey, string>> = {
     favEmpty: 'お気に入りはまだありません、好きなキャラに❤をつけてね',
     pageInfo: '{a}/{b} ページ · 計 {n} 件', pageShort: '{a}/{b} ページ', lp: '（', rp: '）',
     emptyFav: 'お気に入りが空です', emptyList: 'このリストは空です',
-    picked: 'ランダム：', locateFail: '移動に失敗',
+    picked: 'ランダム：',
     panelTitle: 'ステージ設定', closeLabel: '設定を閉じる', randomLabel: 'ランダムに1人选ぶ',
     secsAria: 'ランダム間隔を切り替え（現在 {s}）', favTab: 'お気に入り', favAria: '{name}をお気に入り',
     groupStage: 'ステージ', groupSound: 'サウンドとフレームレート', groupPanel: 'パネル',
@@ -59,7 +59,7 @@ const I18N: Record<NameLanguage, Record<MessageKey, string>> = {
     favEmpty: 'No favorites yet — tap ❤ on characters you like',
     pageInfo: 'Page {a}/{b} · {n} total', pageShort: 'Page {a}/{b}', lp: '(', rp: ')',
     emptyFav: 'Favorites list is empty', emptyList: 'This list is empty',
-    picked: 'Shuffled: ', locateFail: "Couldn't locate",
+    picked: 'Shuffled: ',
     panelTitle: 'Stage Settings', closeLabel: 'Close settings', randomLabel: 'Pick a random character',
     secsAria: 'Change shuffle interval (now {s})', favTab: 'Favorites', favAria: 'Favorite {name}',
     groupStage: 'Stage', groupSound: 'Sound & frame rate', groupPanel: 'Panel',

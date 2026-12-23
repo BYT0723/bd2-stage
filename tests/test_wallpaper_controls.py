@@ -83,6 +83,8 @@ def test_wallpaper_controls_contracts():
     assert 'data-bd2-group-toggle="sound"' in panel
     assert 'data-bd2-group-toggle="panel"' in panel
     assert "重置悬浮按钮位置" in panel
+    reset_line = next(line for line in panel.splitlines() if 'id="bd2-group-panel-6"' in line)
+    assert 'data-bd2-group-member="panel"' in reset_line, "重置按钮必须随面板组折叠"
     assert "悬浮按钮自动缩进" in panel
     assert "Jelosus2/BD2-L2D-Viewer" in panel
 

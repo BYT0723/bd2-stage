@@ -141,6 +141,14 @@ try {
   assert.equal(propertyTarget.backgroundDark, './we-dark.webm')
   assert.equal(propertyTarget.customBackgroundImage, './we-light.jpg')
   assert.equal(propertyTarget.customBackgroundVideo, null)
+  properties.applyWallpaperProperties(propertyTarget, settings, {
+    background: '',
+    background_dark: '',
+  })
+  assert.equal(propertyTarget.backgroundLight, null)
+  assert.equal(propertyTarget.backgroundDark, null)
+  assert.equal(propertyTarget.customBackgroundImage, LIGHT)
+  assert.equal(propertyTarget.customBackgroundVideo, null)
   console.log('wallpaper theme PASS')
 } finally {
   await server.close()
@@ -174,3 +182,4 @@ def test_wallpaper_theme_contracts():
     assert "installBackgroundTheme(store)" in main
     assert main.index('installBackgroundTheme(store)') < main.index('persistWallpaperPrefs(store)')
     assert "background_dark" in properties and "backgroundDark" in properties
+    assert "logWallpaperProperties" not in properties and "dsh-props-log" not in properties

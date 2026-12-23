@@ -92,6 +92,7 @@ try {
   assert.equal(charStore.selectedCharacterId, '100101')
   assert.equal(pickerStore.lastJump.id, '100101')
   assert.equal(pickerStore.lastJump.page, 1)
+  assert.equal(pickerStore.lastJump.jumped, undefined)
   pickerStore.toggleFavoritesMode()
   pickerStore.favoriteOnly = false
   pickerStore.setActiveElement('fire')
@@ -108,6 +109,9 @@ try {
   charStore.controlsPanelOpen = true
   assert.equal(pickerStore.timerText(), '面板关闭后计时')
   charStore.controlsPanelOpen = false
+  pickerStore.timerNextAt = Date.now() + 5000
+  pickerStore.resumeTimer()
+  assert.match(pickerStore.timerText(), /^5 秒后换$/, 'resuming must keep the remaining delay')
   pickerStore.stopTimer()
   pickerStore.timerOn = false
   assert.equal(pickerStore.timerText(), '定时随机')
@@ -159,3 +163,6 @@ def test_wallpaper_picker_contracts():
     assert 'PICKER_PAGE_SIZE = 6' in utils
     assert 'fetch(' not in utils and 'fetch(' not in store and 'http://' not in utils
     assert 'MutationObserver' not in utils and 'MutationObserver' not in store
+    assert 'locateFail' not in utils and 'locateFail' not in store
+    assert 'jumped' not in store
+    assert 'this.resumeTimer()' in store

@@ -2257,6 +2257,7 @@ async function load() {
   updateCanvasPointerEvents(player)
 }
 watch(() => store.selectedCharacterId, () => {
+  stopCharacterAudio()
   carousel.swap(viewerWrapper.value)
   if (exportingAnimation) {
     cancelExport = true

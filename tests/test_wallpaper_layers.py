@@ -21,6 +21,11 @@ try {
   assert.equal(controls.BALL_DOCK_VISIBLE_WIDTH, 24)
   assert.equal(controls.BALL_HOVER_WIDTH, 34)
   assert.equal(controls.BALL_EXPANDED_WIDTH, 70)
+  assert.deepEqual(controls.defaultBallPosition(1440, 900, false), { x: 1382, y: 421, side: 'right' })
+  assert.deepEqual(controls.defaultBallPosition(1440, 900, true), { x: 1416, y: 421, side: 'right' })
+  assert.deepEqual(controls.clampBallPosition(2000, 999, 1440, 900, false), { x: 1382, y: 838 })
+  assert.deepEqual(controls.clampBallPosition(-2000, -10, 1440, 900, true), { x: -34, y: 4 })
+  assert.deepEqual(controls.clampBallPosition(-5, 100, 40, 40, false), { x: 0, y: 4 })
   assert.equal(controls.formatOffsetPercent(5), '5')
   assert.equal(controls.formatOffsetPercent(-2.5), '-2.5')
   assert.equal(controls.parseOffsetPercent('5%'), 5)
@@ -173,6 +178,12 @@ def test_wallpaper_viewer_core_contracts():
     assert "store.roleScale" in viewer and "store.roleOffsetX" in viewer
     assert "window.addEventListener('resize', handleWindowResize)" in viewer
     assert "window.removeEventListener('resize', handleWindowResize)" in viewer
+    selected_watcher = viewer[
+        viewer.index('watch(() => store.selectedCharacterId'):
+        viewer.index('watch(() => store.animationCategory')
+    ]
+    assert 'stopCharacterAudio()' in selected_watcher
+    assert selected_watcher.index('stopCharacterAudio()') < selected_watcher.index('void load()')
     assert "store.wallpaperMode" in viewer
     assert "updateCanvasPointerEvents()" in viewer
     assert "createWallpaperCarousel" in viewer

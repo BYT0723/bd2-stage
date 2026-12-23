@@ -101,10 +101,35 @@ try {
   assert.equal(secondDone, true, 'queued callback should run on the pacing slot')
   assert.equal(typeof scheduler.boost, 'function')
 
-  // Back to refresh/refresh: wrapper bypasses immediately.
+  // Back to refresh/refresh: wrapper stays installed with isolated wrapped IDs.
   scheduler.set(0, 0)
-  const bypassId = fakeWindow.requestAnimationFrame(() => { calls += 1 })
-  assert.ok(pending.has(bypassId), 'refresh/refresh should bypass the queue')
+  let afterReset = 0
+  const wrappedId = fakeWindow.requestAnimationFrame(() => { afterReset += 1 })
+  assert.ok(wrappedId < 0, 'wrapped rAF IDs must stay out of the native ID space')
+  assert.equal(afterReset, 0)
+  tick = Array.from(pending.values())[0]
+  pending.clear()
+  tick(10050)
+  assert.equal(afterReset, 1)
+
+  let canceled = false
+  const cancelId = fakeWindow.requestAnimationFrame(() => { canceled = true })
+  assert.ok(cancelId < 0)
+  fakeWindow.cancelAnimationFrame(cancelId)
+  tick = Array.from(pending.values())[0]
+  pending.clear()
+  tick(10066)
+  assert.equal(canceled, false)
+
+  // A native ID from before install cannot cancel a wrapped node.
+  let survives = false
+  const survivorId = fakeWindow.requestAnimationFrame(() => { survives = true })
+  assert.ok(survivorId < 0)
+  fakeWindow.cancelAnimationFrame(1)
+  tick = Array.from(pending.values())[0]
+  pending.clear()
+  tick(10082)
+  assert.equal(survives, true)
 
   console.log('fps scheduler PASS')
 } finally {
@@ -185,4 +210,5 @@ def test_integration():
     text = probe.read_text()
     assert "SwiftShader" in text, "探针必须识别软件渲染并 SKIP"
     assert "draws" in text, "探针必须统计真实 WebGL draw 次数"
+    assert "bd2-fps.js" not in text and "viewer-build.json" in text, "探针不能依赖已删除的旧脚本"
     assert "帧率" in (ROOT / "README.md").read_text(), "README 功能列表缺帧率说明"

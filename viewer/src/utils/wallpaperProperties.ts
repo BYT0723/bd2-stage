@@ -7,7 +7,7 @@ import {
   type FpsMode,
   type WallpaperPrefs,
 } from './wallpaperPrefs'
-import { applyBackgroundToSlots, isDarkScheme } from './wallpaperTheme'
+import { applyBackgroundToSlots, isDarkScheme, preferredBackgroundForScheme } from './wallpaperTheme'
 
 export type WallpaperPropertyTarget = WallpaperPrefs & {
   backgroundLight?: string | null
@@ -85,15 +85,22 @@ function applyPathProperty(
     const chosen = isDark
       ? (target.backgroundDark || target.backgroundLight)
       : (target.backgroundLight || target.backgroundDark)
-    applyBackgroundToSlots(target as Parameters<typeof applyBackgroundToSlots>[0], chosen)
+    applyBackgroundToSlots(
+      target as Parameters<typeof applyBackgroundToSlots>[0],
+      chosen || preferredBackgroundForScheme(isDark),
+    )
     return true
   }
   if (key === 'background_dark' || key === 'backgroundDark') {
     target.backgroundDark = path || null
-    if (isDarkScheme()) {
+    const isDark = isDarkScheme()
+    if (isDark || !target.backgroundLight) {
+      const chosen = isDark
+        ? (target.backgroundDark || target.backgroundLight)
+        : (target.backgroundLight || target.backgroundDark)
       applyBackgroundToSlots(
         target as Parameters<typeof applyBackgroundToSlots>[0],
-        target.backgroundDark || target.backgroundLight,
+        chosen || preferredBackgroundForScheme(isDark),
       )
     }
     return true
@@ -210,23 +217,6 @@ export function applyWallpaperProperties(
   }
 }
 
-function logWallpaperProperties(kind: 'user' | 'general', properties: Record<string, unknown> | undefined): void {
-  if (typeof window === 'undefined') return
-  try {
-    const raw = JSON.stringify(properties ?? {})
-    const existing = JSON.parse(window.localStorage.getItem('dsh-props-log') || '[]') as unknown[]
-    existing.push({
-      t: Date.now(),
-      kind,
-      keys: properties && typeof properties === 'object' ? Object.keys(properties) : [],
-      raw: raw.slice(0, 900),
-    })
-    window.localStorage.setItem('dsh-props-log', JSON.stringify(existing.slice(-30)))
-  } catch {
-    // logging must never break property delivery
-  }
-}
-
 export function installWallpaperPropertyListener(
   target: WallpaperPropertyTarget,
   settings: WallpaperSettingsTarget,
@@ -238,12 +228,10 @@ export function installWallpaperPropertyListener(
   const previousGeneral = listener.applyGeneralProperties
 
   const applyUserProperties = (properties?: Record<string, unknown>) => {
-    logWallpaperProperties('user', properties)
     applyWallpaperProperties(target, settings, properties)
     if (typeof previousUser === 'function') previousUser(properties)
   }
   const applyGeneralProperties = (properties?: Record<string, unknown>) => {
-    logWallpaperProperties('general', properties)
     if (typeof previousGeneral === 'function') previousGeneral(properties)
   }
 

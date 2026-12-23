@@ -108,6 +108,9 @@ def test_wallpaper_decoration_contracts():
         assert token in reflection or token in util, f"missing reflection token: {token}"
     assert reflection.count('getImageData') == 1
     assert 'getImageData' not in reflection[reflection.index('function drawLiveReflection'):reflection.index('function liveTick')]
+    for token in ['function liveAllowed', 'function releaseSample', "document.addEventListener('visibilitychange'", 'sample.width = 0', 'sample.height = 0']:
+        assert token in reflection, f"missing reflection loop token: {token}"
+    assert 'if (!liveAllowed())' in reflection
     assert 'useReducedMotion' in reduced and "prefers-reduced-motion: reduce" in reduced
     assert "import WallpaperPetals" in spine and "<WallpaperPetals" in spine
     assert "import WallpaperStageReflection" in spine and "<WallpaperStageReflection" in spine

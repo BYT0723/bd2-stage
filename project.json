@@ -95,9 +95,16 @@
 			"background": {
 				"index": 12,
 				"order": 112,
-				"text": "背景 Background（图片或视频）",
+				"text": "浅色模式背景 Light background（图片或视频；空=跟随系统）",
 				"type": "file",
-				"value": "./backgrounds/bd2-spotlight-fest-2560x1440.jpg"
+				"value": ""
+			},
+			"background_dark": {
+				"index": 13,
+				"order": 113,
+				"text": "深色模式背景 Dark background（图片或视频；空=跟随系统）",
+				"type": "file",
+				"value": ""
 			},
 			"foreground": {
 				"index": 14,

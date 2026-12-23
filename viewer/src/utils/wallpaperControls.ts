@@ -8,6 +8,30 @@ export function clampOffsetPercent(value: number): number {
   return Math.max(-50, Math.min(50, value))
 }
 
+export function clampBallPosition(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  autoHide: boolean,
+): { x: number; y: number } {
+  const margin = 4
+  const minX = autoHide ? -BALL_SIZE + BALL_DOCK_VISIBLE_WIDTH : 0
+  const maxX = Math.max(minX, width - (autoHide ? BALL_DOCK_VISIBLE_WIDTH : BALL_SIZE))
+  const minY = margin
+  const maxY = Math.max(minY, height - BALL_SIZE - margin)
+  return {
+    x: Math.min(Math.max(Number.isFinite(x) ? x : 0, minX), maxX),
+    y: Math.min(Math.max(Number.isFinite(y) ? y : 0, minY), maxY),
+  }
+}
+
+export function defaultBallPosition(width: number, height: number, autoHide: boolean) {
+  const x = Math.max(0, width - (autoHide ? BALL_DOCK_VISIBLE_WIDTH : BALL_SIZE))
+  const clamped = clampBallPosition(x, Math.max(0, (height - BALL_SIZE) / 2), width, height, autoHide)
+  return { ...clamped, side: 'right' as const }
+}
+
 export function formatOffsetPercent(rawPercent: number): string {
   const value = Math.round((Number(rawPercent) || 0) * 10) / 10
   return Number.isInteger(value) ? String(value) : value.toFixed(1)
