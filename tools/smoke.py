@@ -22,6 +22,7 @@ def main():
         with open(err, "wb") as f, open(dom, "wb") as g:
             subprocess.run([
                 chrome, "--headless=new", "--no-sandbox", "--disable-gpu",
+                "--enable-unsafe-swiftshader",
                 "--allow-file-access-from-files", "--enable-logging=stderr", "--v=0",
                 "--virtual-time-budget=9000", "--dump-dom",
                 (LIVE / "index.html").as_uri(),

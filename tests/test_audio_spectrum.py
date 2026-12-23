@@ -1,212 +1,100 @@
-"""Wallpaper Engine audio-spectrum behavior via a small fake host and canvas."""
-import json
+"""Source audio spectrum behavior and component contracts."""
 import pathlib
 import subprocess
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SCRIPT = ROOT / "custom" / "bd2-audio-spectrum.js"
+VIEWER = ROOT / "viewer"
 
-HARNESS = r"""
-const fs = require('fs');
-const vm = require('vm');
-const source = fs.readFileSync(process.argv[1], 'utf8');
+NODE_SCRIPT = r"""
+import assert from 'node:assert/strict'
+import { createServer } from 'vite'
 
-function host(withApi) {
-  const calls = { registrations: 0, bars: [], listener: null, events: {}, fills: [], strokes: [],
-    shadows: [], light: false };
-  const ctx = {
-    clearRect() { this.bars.length = 0; },
-    beginPath() {},
-    moveTo() {},
-    lineTo() {},
-    stroke() {},
-    setTransform() {},
-    get fillStyle() { return this._fill; },
-    set fillStyle(value) { this._fill = value; calls.fills.push(value); },
-    get strokeStyle() { return this._stroke; },
-    set strokeStyle(value) { this._stroke = value; calls.strokes.push(value); },
-    set shadowColor(value) { calls.shadows.push(value); },
-    fillRect(x, y, w, h) { this.bars.push({ x, y, w, h }); },
-    bars: calls.bars
-  };
-  const canvas = {
-    width: 0, height: 0, style: {}, setAttribute() {},
-    getContext() { return ctx; }
-  };
-  const body = {
-    children: [],
-    appendChild(node) { this.children.push(node); }
-  };
-  const wrapper = {
-    children: [],
-    appendChild(node) { this.children.push(node); node.parentElement = this; },
-    removeChild(node) { this.children = this.children.filter((child) => child !== node); }
-  };
-  const slot = {
-    children: [], clientWidth: 300, clientHeight: 30, style: { display: 'none' },
-    rect: { width: 300, height: 30 },
-    getBoundingClientRect() { return this.rect; },
-    appendChild(node) { this.children.push(node); node.parentElement = this; },
-    removeChild(node) { this.children = this.children.filter((child) => child !== node); }
-  };
-  const card = { parentElement: null };
-  card.appendChild = function (node) { node.parentElement = this; };
-  card.appendChild(slot);
-  const document = {
-    body,
-    head: { appendChild() {} },
-    createElement(tag) { return tag === 'canvas' ? canvas : { textContent: '' }; },
-    getElementById() { return null; },
-    querySelector(selector) {
-      if (selector === '.bd2-bg-layer') return { parentElement: wrapper };
-      if (selector === '.bd2-audio-spectrum-slot') return slot;
-      return null;
-    }
-  };
-  const window = {
-    innerWidth: 1280, innerHeight: 720, devicePixelRatio: 1,
-    addEventListener(name, callback) { calls.events[name] = callback; },
-    matchMedia() { return { matches: calls.light }; }
-  };
-  if (withApi) {
-    window.wallpaperRegisterAudioListener = (callback) => {
-      calls.registrations++;
-      calls.listener = callback;
-    };
+const server = await createServer({
+  root: process.cwd(),
+  server: { middlewareMode: true },
+  appType: 'custom',
+  logLevel: 'silent',
+})
+try {
+  const spectrum = await server.ssrLoadModule('/src/utils/audioSpectrum.ts')
+  assert.equal(spectrum.SPECTRUM_BAND_COUNT, 64)
+  assert.equal(spectrum.SPECTRUM_DECAY, 0.82)
+  assert.equal(spectrum.SPECTRUM_MAX_WIDTH, 320)
+  assert.equal(spectrum.isValidAudioSamples([0.5]), false)
+  assert.equal(spectrum.isValidAudioSamples(new Array(128).fill(0)), true)
+  assert.equal(spectrum.isValidAudioSamples(null), false)
+
+  const levels = new Array(64).fill(0)
+  const samples = new Array(128).fill(0)
+  samples[0] = 0.8
+  samples[64] = 0.3
+  spectrum.updateSpectrumLevels(levels, samples, false)
+  assert.ok(Math.abs(levels[0] - 0.8) < 1e-9)
+  assert.equal(levels[1], 0)
+  // Malformed samples are ignored rather than throwing.
+  spectrum.updateSpectrumLevels(levels, [0.5], false)
+  assert.ok(Math.abs(levels[0] - 0.8) < 1e-9)
+  // Own voice audio still allows decay but does not take new samples.
+  spectrum.updateSpectrumLevels(levels, sampleLoud(), true)
+  assert.ok(Math.abs(levels[0] - 0.8 * 0.82) < 1e-9)
+  spectrum.updateSpectrumLevels(levels, sampleLoud(), false)
+  assert.ok(Math.abs(levels[0] - 1) < 1e-9)
+  assert.ok(Math.abs(levels[64 - 1] - 0) < 1e-9)
+
+  function sampleLoud() {
+    const loud = new Array(128).fill(0)
+    loud[0] = 1
+    loud[64] = 1
+    return loud
   }
-  const sandbox = { window, document, console };
-  vm.createContext(sandbox);
-  return { calls, ctx, canvas, body, wrapper, slot, sandbox };
+  const dark = spectrum.spectrumColors(false, null)
+  assert.equal(dark.bars, '#e7bf8f')
+  assert.match(dark.line, /rgba\(217, 178, 106/)
+  const light = spectrum.spectrumColors(true, null)
+  assert.equal(light.bars, '#9c6b4f')
+  assert.match(light.line, /rgba\(132, 96, 46/)
+  const palette = {
+    darkBar: '#33ccff', darkBaseline: 'rgba(51, 204, 255, 0.4)', darkShadow: 'rgba(51, 204, 255, 0.5)',
+    paperBar: '#225588', paperBaseline: 'rgba(34, 85, 136, 0.4)', paperShadow: 'rgba(34, 85, 136, 0.2)',
+  }
+  assert.equal(spectrum.spectrumColors(false, palette).bars, '#33ccff')
+  assert.equal(spectrum.spectrumColors(true, palette).bars, '#225588')
+  console.log('audio spectrum PASS')
+} finally {
+  await server.close()
 }
-
-const supported = host(true);
-vm.runInContext(source, supported.sandbox);
-vm.runInContext(source, supported.sandbox);
-const samples = new Array(128).fill(0);
-samples[0] = 0.8;
-samples[64] = 0.3;
-supported.calls.listener(samples);
-const valid = {
-  registrations: supported.calls.registrations,
-  bars: supported.ctx.bars.length,
-  firstHeight: supported.ctx.bars[0] && supported.ctx.bars[0].h,
-  canvasCount: supported.slot.children.filter((node) => node === supported.canvas).length,
-  stageCanvasCount: supported.wrapper.children.filter((node) => node === supported.canvas).length,
-  canvasWidth: supported.canvas.width,
-  slotDisplay: supported.slot.style.display
-};
-let malformedSafe = true;
-try { supported.calls.listener([0.5]); } catch (_) { malformedSafe = false; }
-supported.slot.rect.width = 180;
-supported.calls.events.resize();
-const resizedWidth = supported.canvas.width;
-supported.calls.light = true;
-supported.calls.listener(samples);
-const lightValid = {
-  fills: supported.calls.fills.slice(),
-  strokes: supported.calls.strokes.slice(),
-  shadows: supported.calls.shadows.slice()
-};
-supported.sandbox.window.__bd2HudPalette = {
-  spectrum: {
-    darkBar: '#33ccff', darkBaseline: 'rgba(51, 204, 255, 0.4)',
-    darkShadow: 'rgba(51, 204, 255, 0.5)',
-    paperBar: '#225588', paperBaseline: 'rgba(34, 85, 136, 0.4)',
-    paperShadow: 'rgba(34, 85, 136, 0.2)'
-  }
-};
-supported.calls.fills.length = 0;
-supported.calls.strokes.length = 0;
-supported.calls.shadows.length = 0;
-supported.calls.light = false;
-supported.calls.listener(samples);
-const darkCoverValid = {
-  fills: supported.calls.fills.slice(),
-  strokes: supported.calls.strokes.slice(),
-  shadows: supported.calls.shadows.slice()
-};
-supported.calls.fills.length = 0;
-supported.calls.strokes.length = 0;
-supported.calls.shadows.length = 0;
-supported.calls.light = true;
-supported.calls.listener(samples);
-const lightCoverValid = {
-  fills: supported.calls.fills.slice(),
-  strokes: supported.calls.strokes.slice(),
-  shadows: supported.calls.shadows.slice()
-};
-const loud = new Array(128).fill(0);
-loud[0] = 1;
-loud[64] = 1;
-supported.sandbox.window.__bd2OwnAudioActive = true;
-supported.calls.bars.length = 0;
-supported.calls.listener(loud);
-const ownAudioGated = {
-  count: supported.calls.bars.length,
-  firstHeight: supported.calls.bars[0] && supported.calls.bars[0].h
-};
-supported.sandbox.window.__bd2OwnAudioActive = false;
-supported.calls.bars.length = 0;
-supported.calls.listener(loud);
-const ownAudioResumed = {
-  count: supported.calls.bars.length,
-  firstHeight: supported.calls.bars[0] && supported.calls.bars[0].h
-};
-
-const unsupported = host(false);
-vm.runInContext(source, unsupported.sandbox);
-console.log(JSON.stringify({
-  valid,
-  resizedWidth,
-  malformedSafe,
-  lightValid,
-  darkCoverValid,
-  lightCoverValid,
-  ownAudioGated,
-  ownAudioResumed,
-  unsupportedCanvasCount: unsupported.wrapper.children.filter((node) => node === unsupported.canvas).length
-}));
 """
 
 
-def test_audio_spectrum_contract():
-    assert SCRIPT.exists(), "missing custom audio spectrum module"
+def test_audio_spectrum_behavior():
     result = subprocess.run(
-        ["node", "-e", HARNESS, str(SCRIPT)],
-        check=True,
+        ["node", "--input-type=module", "-e", NODE_SCRIPT],
+        cwd=VIEWER,
         capture_output=True,
         text=True,
+        timeout=60,
     )
-    data = json.loads(result.stdout)
-    assert data["valid"]["registrations"] == 1, "WE audio listener must register once"
-    assert data["valid"]["bars"] == 64, "stereo input must produce 64 frequency bars"
-    assert data["valid"]["firstHeight"] > 0, "both channel samples must affect the spectrum"
-    assert data["valid"]["canvasCount"] == 1, "duplicate script evaluation must not add canvases"
-    assert data["valid"]["stageCanvasCount"] == 0, "spectrum must not be a stage-wide overlay"
-    assert data["valid"]["canvasWidth"] <= 300, "canvas backing width must follow the card slot"
-    assert data["valid"]["slotDisplay"] == "block", "valid audio should reveal the integrated spectrum row"
-    assert data["resizedWidth"] <= 180, "canvas must resize with the compact media slot"
-    assert data["malformedSafe"], "malformed host audio must not throw"
-    assert "#e7bf8f" in data["lightValid"]["fills"], "dark spectrum bars must use warm champagne rose-gold"
-    assert any("rgba(217, 178, 106" in s for s in data["lightValid"]["strokes"]), \
-        "dark spectrum baseline must be gold"
-    assert "#9c6b4f" in data["lightValid"]["fills"], "light paper spectrum bars must use bronze ink"
-    assert any("rgba(132, 96, 46" in s for s in data["lightValid"]["strokes"]), \
-        "light spectrum baseline must darken for parchment contrast"
-    assert "#33ccff" in data["darkCoverValid"]["fills"], \
-        "dark spectrum must use the cover-derived accent when available"
-    assert any("rgba(51, 204, 255" in s for s in data["darkCoverValid"]["strokes"]), \
-        "dark spectrum baseline must follow the cover-derived accent"
-    assert "#225588" in data["lightCoverValid"]["fills"], \
-        "paper spectrum must use the darker paper cover accent"
-    assert any("rgba(34, 85, 136" in s for s in data["lightCoverValid"]["strokes"]), \
-        "paper spectrum baseline must follow the cover-derived accent"
-    assert data["ownAudioGated"]["count"] == 64 and \
-        data["ownAudioGated"]["firstHeight"] < data["ownAudioResumed"]["firstHeight"], \
-        "own voice audio must not feed the spectrum bars; decay while its flag is active"
-    assert data["ownAudioResumed"]["firstHeight"] > data["ownAudioGated"]["firstHeight"], \
-        "external audio must resume driving the spectrum once the own-audio flag clears"
-    assert "__bd2OwnAudioActive" in SCRIPT.read_text(), \
-        "spectrum must consume the own-audio gate flag"
-    assert "unsupportedCanvasCount" in data and data["unsupportedCanvasCount"] == 0, \
-        "unsupported hosts must not show fake spectrum"
+    assert result.returncode == 0, f"node failed:\nSTDOUT:\n{result.stdout}\nSTDERR:\n{result.stderr}"
+    assert "audio spectrum PASS" in result.stdout
+
+
+def test_audio_spectrum_contract():
+    component = (VIEWER / "src" / "components" / "WallpaperAudioSpectrum.vue").read_text()
+    util = (VIEWER / "src" / "utils" / "audioSpectrum.ts").read_text()
+    gate = (VIEWER / "src" / "composables" / "useOwnAudioGate.ts").read_text()
+    for token in [
+        'SPECTRUM_BAND_COUNT', 'SPECTRUM_DECAY', 'SPECTRUM_MAX_WIDTH', 'SPECTRUM_DEFAULT_HEIGHT',
+        'updateSpectrumLevels', 'isValidAudioSamples', 'spectrumColors',
+    ]:
+        assert token in util, f"missing spectrum utility token: {token}"
+    for token in [
+        'class="bd2-audio-spectrum-slot"', 'class="bd2-audio-spectrum"',
+        'aria-hidden="true"', 'wallpaperRegisterAudioListener', 'isOwnAudioActive()',
+        'updateSpectrumLevels', 'spectrumColors', 'getBoundingClientRect',
+        'roundRect', 'shadowBlur', 'ResizeObserver', 'paperTheme', 'destroyed = true',
+        'window.addEventListener(\'resize\'', 'removeEventListener(\'resize\'',
+    ]:
+        assert token in component, f"missing spectrum component token: {token}"
+    assert 'https://' not in component and 'http://' not in component and 'fetch(' not in component
+    assert 'HTMLMediaElement' in gate and '__bd2OwnAudioActive' in gate
+    assert 'installOwnAudioGate' in gate and 'addEventListener(name' in gate

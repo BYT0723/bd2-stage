@@ -4,6 +4,10 @@ import sys, traceback
 import pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
+import tests.test_wallpaper_prefs as wallpaper_prefs
+import tests.test_wallpaper_layers as wallpaper_layers
+import tests.test_wallpaper_controls as wallpaper_controls
+import tests.test_wallpaper_theme as wallpaper_theme
 import tests.test_carousel as carousel
 import tests.test_fav_random as fav
 import tests.test_fps_mode as fps
@@ -12,22 +16,30 @@ import tests.test_audio_spectrum as audio_spectrum
 import tests.test_now_playing as now_playing
 import tests.test_stage_decoration as stage_decoration
 import tests.test_custom_script_pipeline as script_pipeline
+import tests.test_source_build as source_build
 import tests.test_panel_groups as panel_groups
 
 CASES = [
-    carousel.test_script_contract,
-    carousel.test_bundle_hooks_present,
-    carousel.test_patch_points_declared,
-    carousel.test_index_and_stamp,
-    carousel.test_verify_gate,
-    fav.test_characters_data,
-    fav.test_npc_names_zh,
-    fav.test_inject_script,
-    fav.test_gilded_panel_contract,
-    fav.test_logo_removed,
-    fav.test_versions_stamped,
-    fav.test_bg_theme_script,
-    fav.test_dist_matches_live,
+    source_build.test_viewer_source_vendored,
+    source_build.test_build_viewer_contract,
+    source_build.test_makefile_viewer_target,
+    wallpaper_prefs.test_wallpaper_prefs_and_properties,
+    wallpaper_layers.test_wallpaper_layers_behavior,
+    wallpaper_layers.test_wallpaper_viewer_core_contracts,
+    wallpaper_controls.test_wallpaper_controls_behavior,
+    wallpaper_controls.test_wallpaper_controls_contracts,
+    carousel.test_wallpaper_carousel_behavior,
+    carousel.test_wallpaper_carousel_contracts,
+    fav.test_wallpaper_picker_behavior,
+    fav.test_wallpaper_picker_contracts,
+    wallpaper_theme.test_wallpaper_theme_behavior,
+    wallpaper_theme.test_wallpaper_theme_contracts,
+    now_playing.test_now_playing_behavior,
+    now_playing.test_now_playing_contracts,
+    audio_spectrum.test_audio_spectrum_behavior,
+    audio_spectrum.test_audio_spectrum_contract,
+    stage_decoration.test_wallpaper_decoration_behavior,
+    stage_decoration.test_wallpaper_decoration_contracts,
     fps.test_properties_shape,
     fps.test_scheduler_contract,
     fps.test_panel_rows,
@@ -36,23 +48,17 @@ CASES = [
     full.test_atlas_pages_present,
     full.test_mirror_atlas_pages,
     full.test_mirror_upstream_pinned,
-    full.test_gen_characters_creates_assets_dir,
-    full.test_bundle_patched,
-    full.test_voice_panel,
-    full.test_voice_property,
-    full.test_audio_patch_fingerprint,
-    full.test_webgl_context_reuse,
-    full.test_memory_patches,
-    full.test_camera_resize_fix,
-    full.test_gilded_we_defaults,
-    full.test_bundle_offset_and_ball_geometry_patches,
-    audio_spectrum.test_audio_spectrum_contract,
-    now_playing.test_now_playing_contract,
-    stage_decoration.test_stage_decoration_contract,
+    full.test_source_character_data,
+    full.test_no_legacy_runtime_files,
+    full.test_source_voice_panel_and_property,
+    full.test_webgl_context_reuse_and_memory_patches,
+    full.test_project_properties_gilded_and_layers,
+    full.test_readme_and_commands,
     script_pipeline.test_custom_script_pipeline_contract,
     panel_groups.test_collapsible_group_contract,
     panel_groups.test_no_search_module_in_pipeline,
 ]
+
 
 def main():
     failed = 0
@@ -66,6 +72,7 @@ def main():
             traceback.print_exc(limit=2)
     print(f"{len(CASES) - failed}/{len(CASES)} passed")
     return 1 if failed else 0
+
 
 if __name__ == "__main__":
     sys.exit(main())

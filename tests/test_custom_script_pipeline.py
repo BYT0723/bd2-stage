@@ -1,6 +1,5 @@
 """Custom script load order, stamping, and generated asset contracts."""
-import ast
-import hashlib
+import json
 import pathlib
 import re
 
@@ -19,29 +18,18 @@ def test_custom_script_pipeline_contract():
     verify_source = (ROOT / "tools" / "verify.py").read_text()
     readme = (ROOT / "README.md").read_text()
     ignore = (ROOT / ".gitignore").read_text()
-    match = re.search(r"ASSETS\s*=\s*(\[[^\]]*\])", stamp_source)
-    assert match, "stamp.py must declare the custom asset list"
-    stamped_assets = ast.literal_eval(match.group(1))
 
-    body_scripts = []
-    body_start = template.index("<body>")
-    body_end = template.index("</body>")
-    body = template[body_start:body_end]
-    for name in SCRIPTS:
-        tag = f'./assets/{name}?v=DEV'
-        assert tag in body, f"template must load {name} at body end"
-        assert name in stamped_assets, f"stamp.py must copy {name}"
-        body_scripts.append(body.index(tag))
-        asset = ROOT / "assets" / name
-        assert asset.exists(), f"stamped asset missing: {name}"
-        version = hashlib.sha256(asset.read_bytes()).hexdigest()[:10]
-        assert f"{name}?v={version}" in index, f"index.html has stale hash for {name}"
-    assert body_scripts == sorted(body_scripts), "custom visual scripts must keep stable order"
-    for name in SCRIPTS:
-        assert name in verify_source, f"verify.py must validate {name}"
-        assert f"assets/{name}" in ignore, f"generated runtime asset must be ignored: {name}"
-    assert stamped_assets.index("bd2-now-playing.js") < stamped_assets.index("bd2-audio-spectrum.js"), \
-        "media card must be stamped before its spectrum module"
+    assert "{{VIEWER_JS}}" in template and "{{VIEWER_CSS}}" in template
+    assert "viewer-build.json" in stamp_source and "{{VIEWER_JS}}" in stamp_source
+    assert "{{VIEWER_" not in index and "?v=DEV" not in index
+    meta = json.loads((ROOT / "assets" / "viewer-build.json").read_text())
+    assert f'./assets/{meta["js"]["file"]}' in index
+    assert f'./assets/{meta["css"]["file"]}' in index
+    for name in SCRIPTS + ("bd2-data.js", "bd2-carousel.js", "bd2-fav-random.js"):
+        assert name not in template, f"template must not load external script: {name}"
+        assert name in verify_source, f"verify.py must reject legacy external script: {name}"
+    assert "assets/index-*.js" in ignore and "assets/index-*.css" in ignore
+    assert "viewer-build.json" in ignore
     assert "Wallpaper Engine" in readme and "wallpaperRegisterAudioListener" in readme, \
         "README must document the Wallpaper Engine-only audio source"
     assert "wallpaperRegisterMediaPropertiesListener" in readme, \

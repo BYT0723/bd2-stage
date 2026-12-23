@@ -13,7 +13,7 @@ Brown Dust 2 Live2D 壁纸：234 个角色全本地加载，支持收藏 / 随�
 - ❤ 收藏：列表项右侧点心只收藏不切换；属性行末图标进独立收藏列表（自带分页）
 - 🎲 随机：洗牌袋保证一轮内不重复，随机后自动跳到该角色所在页
 - ⏱ 定时：5 分 / 15 分 / 1 小时三档，面板打开时暂停，关闭后继续
-- 悬浮球选人 + 右键属性调位置 / 缩放 / 背景 / 音量 / 主题色；「舞台 / 声音与帧率 / 面板」三组高级设置默认折叠并记住展开状态，低分辨率屏幕保持紧凑
+- 悬浮球选人 + 面板调位置 / 缩放 / 背景 / 音量 / 主题色；「舞台 / 声音与帧率 / 面板」三组高级设置默认折叠并记住展开状态，低分辨率屏幕保持紧凑
 - 换人转盘：旧人物定格反向转出，新人物随机从左/右 3D 转入；系统“减少动效”时自动关闭
 - 语音按需加载 + 3 路复用，不再换人堆积 Audio 元素
 - 帧率：活动 / 静止两档（30 / 60 / 跟随刷新率），默认跟随显示器；设成 60 / 30 可在不影响手感的前提下省电
@@ -87,29 +87,36 @@ xwallpaper --output all /path/to/bd2-stage/index.html
 素材不入库，`git clone` 后恢复：
 
 ```sh
-make sync    # 同步上游素材到 assets/（约 517MB）+ 生成角色表
-make patch   # bundle 打补丁 + 刷新版本号
-make verify  # 校验 manifest / 补丁 / 版本号
+make sync    # 同步上游素材到 assets/（约 517MB）
+make build   # 从 viewer/ 源码构建 + 生成 index.html
+make verify  # 校验 manifest / viewer 产物 / index.html 引用
 ```
 
 上游 `main` 已删除旧版素材并改为不兼容的新结构；`tools/mirror.py` 固定到最后一个仍含旧版素材的提交 `6dba5e6c4953261bd49414033758c69f356aa7b0`，并通过 jsDelivr 多节点与 Raw GitHub 回退下载，全新 clone 可直接 `make sync` 拉取全部素材。
 
 | 入库 | 不入库（可重建） |
 | ---- | ---------------- |
-| `custom/` `templates/` `tools/` `tests/` `Makefile` `index.html` `project.json` | `assets/spines/` `assets/audios/` `assets/index-*.js/.css` `assets/bd2-*.js` `preview.gif` `favicon.ico` |
+| `viewer/` `templates/` `tools/` `tests/` `Makefile` `index.html` `project.json` | `assets/spines/` `assets/audios/` `assets/index-*.js/.css` `assets/viewer-build.json` `preview.gif` `favicon.ico` |
 
 ## 开发
 
 ```sh
-make check   # 静态检查 + 测试
+cd viewer && pnpm install --frozen-lockfile && cd ..
+make viewer  # 从 viewer/ 源码构建并复制哈希 JS/CSS 到 assets/
+make build   # viewer 构建并生成引用哈希产物的 index.html
+make check   # 全部测试
+make verify  # 校验素材、构建产物、index.html 引用
 make smoke   # 无头 Chromium 冒烟
-make all     # sync -> patch -> verify -> check -> smoke
+make all     # sync -> build -> verify -> check -> smoke
 ```
 
-bundle 补丁是字符串级（指纹不符中止）：全角色按本地素材处理、Logo 默认关闭、语音元素池化、换人转盘钩子。
+Viewer 核心源码位于 `viewer/`（vendored 自 `Jelosus2/BD2-L2D-Viewer@b899b92`，MIT），
+桌面壁纸行为直接维护在 Vue/TypeScript 源码中：偏好设置与 Wallpaper Engine 属性归一化、
+Spine 图层/音频池/渲染优化、墨金控制面板、收藏随机定时、换人转盘、主题背景、媒体 HUD/频谱
+和舞台装饰都在源码中实现，不再执行字符串级 bundle 补丁或加载外部自定义脚本。
 
 ## 版权
 
 - 角色立绘 / 语音版权归 NEOWIZ / GAMFS 所有，本仓库不含游戏资源
-- 网页 Viewer 部分 © Jelosus2（开源），壁纸外挂与工程部分由本仓库作者维护
+- 网页 Viewer 部分 © Jelosus2（开源，见 `viewer/LICENSE`），壁纸工程与适配部分由本仓库作者维护
 - 本仓库自有代码采用 MIT License（见 `LICENSE`）

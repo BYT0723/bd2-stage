@@ -1,0 +1,98 @@
+"""Wallpaper controls panel, groups, and gilded shell contracts (Task 5)."""
+import pathlib
+import subprocess
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+VIEWER = ROOT / "viewer"
+
+NODE_SCRIPT = r"""
+import assert from 'node:assert/strict'
+import { createServer } from 'vite'
+
+const server = await createServer({
+  root: process.cwd(),
+  server: { middlewareMode: true },
+  appType: 'custom',
+  logLevel: 'silent',
+})
+try {
+  const groups = await server.ssrLoadModule('/src/utils/wallpaperGroups.ts')
+  const memory = new Map()
+  const storage = {
+    getItem: key => memory.has(key) ? memory.get(key) : null,
+    setItem: (key, value) => memory.set(key, String(value)),
+  }
+  const defaults = groups.loadWallpaperGroups(storage)
+  assert.deepEqual(defaults, { stage: false, sound: false, panel: false })
+  defaults.stage = true
+  groups.saveWallpaperGroups(defaults, storage)
+  const loaded = groups.loadWallpaperGroups(storage)
+  assert.deepEqual(loaded, { stage: true, sound: false, panel: false })
+  assert.equal(JSON.parse(memory.get(groups.WALLPAPER_GROUPS_KEY)).stage, true)
+
+  memory.set(groups.WALLPAPER_GROUPS_KEY, '{broken')
+  assert.deepEqual(groups.loadWallpaperGroups(storage), { stage: false, sound: false, panel: false })
+  console.log('wallpaper controls PASS')
+} finally {
+  await server.close()
+}
+"""
+
+
+def test_wallpaper_controls_behavior():
+    result = subprocess.run(
+        ["node", "--input-type=module", "-e", NODE_SCRIPT],
+        cwd=VIEWER,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, f"node failed:\nSTDOUT:\n{result.stdout}\nSTDERR:\n{result.stderr}"
+    assert "wallpaper controls PASS" in result.stdout
+
+
+def test_wallpaper_controls_contracts():
+    app = (VIEWER / "src" / "App.vue").read_text()
+    panel = (VIEWER / "src" / "components" / "WallpaperControls.vue").read_text()
+    picker = (VIEWER / "src" / "components" / "WallpaperCharacterPicker.vue").read_text()
+    spine = (VIEWER / "src" / "components" / "SpineViewer.vue").read_text()
+    main = (VIEWER / "src" / "main.ts").read_text()
+    legacy = (VIEWER / "src" / "assets" / "legacy.css").read_text()
+
+    # Wallpaper shell and legacy gilded styles.
+    assert 'class="wallpaper-root fixed inset-0 overflow-hidden pointer-events-none"' in app
+    assert "<WallpaperControls" in app
+    assert 'data-bd2-element' in app
+    assert "import './assets/legacy.css'" in main
+    assert ".wc-root" in legacy and ".wc-panel" in legacy and ".wc-btn" in legacy
+
+    # Panel shell, floating ball, dock/hover widths, voice language, groups.
+    assert 'class="wc-root"' in panel
+    assert 'class="wc-btn"' in panel
+    assert 'class="wc-panel"' in panel
+    assert "--wc-panel-bg" in panel
+    assert "hexToRgba(store.uiPanelBg, store.panelOpacity)" in panel
+    assert "BALL_DOCK_VISIBLE_WIDTH" in panel
+    assert "BALL_HOVER_WIDTH" in panel
+    assert "store.controlsPanelOpen" in panel
+    assert "setAudioLanguage(option.value)" in panel
+    assert "日本語" in panel and "한국어" in panel
+    assert 'class="wc-seg" role="group"' in picker
+    assert "translate(store.nameLang, 'langGroup')" in picker or 'aria-label="角色名语言"' in panel
+    assert 'data-bd2-group-toggle="stage"' in panel
+    assert 'data-bd2-group-toggle="sound"' in panel
+    assert 'data-bd2-group-toggle="panel"' in panel
+    assert "重置悬浮按钮位置" in panel
+    assert "悬浮按钮自动缩进" in panel
+    assert "Jelosus2/BD2-L2D-Viewer" in panel
+
+    # Stage/panel controls and raw-percent offset handling.
+    assert "角色缩放" in panel and "水平位置" in panel and "垂直位置" in panel
+    assert "formatOffsetPercent(store.roleOffsetX)" in panel
+    assert "parseOffsetPercent" in panel
+    assert "语音音量" in panel
+    assert "背景不透明度" in panel and "面板不透明度" in panel
+    assert "formatFractionPercent(store.roleScale)" in panel
+
+    # Wallpaper mode hides the upstream viewer toolbar.
+    assert 'v-show="!store.wallpaperMode"' in spine

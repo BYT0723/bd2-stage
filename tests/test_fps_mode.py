@@ -1,10 +1,116 @@
 """帧率属性：静态/契约测试（真实帧率由 tools/fps_check.py 在真实 GPU 上验证）。"""
-import hashlib, json, pathlib, re
+import json
+import pathlib
+import subprocess
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-LIVE = ROOT
-CUSTOM = ROOT / "custom"
+VIEWER = ROOT / "viewer"
 PROPS = json.loads((ROOT / "project.json").read_text())["general"]["properties"]
+
+NODE_SCRIPT = r"""
+import assert from 'node:assert/strict'
+import { createServer } from 'vite'
+
+const server = await createServer({
+  root: process.cwd(),
+  server: { middlewareMode: true },
+  appType: 'custom',
+  logLevel: 'silent',
+})
+try {
+  const mod = await server.ssrLoadModule('/src/composables/useFpsScheduler.ts')
+  assert.equal(mod.normalizeFpsTarget(0), 0)
+  assert.equal(mod.normalizeFpsTarget('30'), 30)
+  assert.equal(mod.normalizeFpsTarget('60'), 60)
+  assert.equal(mod.normalizeFpsTarget('refresh'), 0)
+  assert.equal(mod.normalizeFpsTarget('跟随'), 0)
+  assert.equal(mod.normalizeFpsTarget('bogus', 60), 60)
+  assert.equal(mod.effectiveIdleTarget(30, 60), 30)
+  assert.equal(mod.effectiveIdleTarget(60, 30), 30)
+  assert.equal(mod.effectiveIdleTarget(0, 30), 30)
+  assert.equal(mod.effectiveIdleTarget(30, 0), 0)
+
+  let nextId = 1
+  const pending = new Map()
+  const fakeWindow = {
+    requestAnimationFrame(cb) {
+      const id = nextId++
+      pending.set(id, cb)
+      return id
+    },
+    cancelAnimationFrame(id) { pending.delete(id) },
+    setTimeout,
+  }
+  let panelVisible = false
+  const fakeDoc = {
+    hidden: false,
+    addEventListener() {},
+    querySelector(selector) {
+      if (selector !== '.wc-panel' || !panelVisible) return null
+      return { getClientRects: () => [{ width: 1 }] }
+    },
+  }
+  let now = 0
+  const scheduler = mod.createFpsScheduler(fakeWindow, fakeDoc, () => now)
+  assert.equal(scheduler.installed(), false)
+  scheduler.set(0, 0)
+  assert.equal(scheduler.installed(), false)
+
+  scheduler.set(30, 0)
+  assert.equal(scheduler.installed(), true)
+  assert.equal(scheduler.get().fps, 30)
+  // Without input/panel, idle target 0 applies immediately.
+  assert.equal(scheduler.target(), 0)
+  scheduler.boost()
+  assert.equal(scheduler.target(), 30)
+  now = 6000
+  assert.equal(scheduler.target(), 0)
+
+  // Idle above active clamps down to active.
+  scheduler.set(30, 60)
+  now = 7000
+  assert.equal(scheduler.target(), 30)
+
+  // Panel open uses the active target; query result is throttled.
+  panelVisible = true
+  scheduler.set(0, 30)
+  now = 8000
+  assert.equal(scheduler.target(), 0)
+  now = 8400
+  assert.equal(scheduler.target(), 0)
+
+  // Queue preserves pending callbacks until the next pacing slot.
+  scheduler.set(30, 0)
+  now = 10000
+  scheduler.boost()
+  let calls = 0
+  fakeWindow.requestAnimationFrame(() => { calls += 1 })
+  let tick = Array.from(pending.values())[0]
+  pending.clear()
+  tick(10000)
+  assert.equal(calls, 1)
+  let secondDone = false
+  fakeWindow.requestAnimationFrame(() => { secondDone = true })
+  tick = Array.from(pending.values())[0]
+  pending.clear()
+  tick(10016)
+  assert.equal(secondDone, false, 'callback should stay queued before next pacing slot')
+  tick = Array.from(pending.values())[0]
+  pending.clear()
+  tick(10034)
+  assert.equal(secondDone, true, 'queued callback should run on the pacing slot')
+  assert.equal(typeof scheduler.boost, 'function')
+
+  // Back to refresh/refresh: wrapper bypasses immediately.
+  scheduler.set(0, 0)
+  const bypassId = fakeWindow.requestAnimationFrame(() => { calls += 1 })
+  assert.ok(pending.has(bypassId), 'refresh/refresh should bypass the queue')
+
+  console.log('fps scheduler PASS')
+} finally {
+  await server.close()
+}
+"""
 
 
 def test_properties_shape():
@@ -22,56 +128,56 @@ def test_properties_shape():
     assert len(set(idx)) == 2, "两个属性 index 不得重复"
     orders = [p.get("order") for p in PROPS.values()]
     assert len(orders) == len(set(orders)), "order 不得重复"
-    s = (CUSTOM / "bd2-fps.js").read_text()
-    assert "wallpaperPropertyListener" in s, "必须监听 WE 属性下发"
-    assert "fpsIdle" in s, "属性接线必须读取 fpsIdle"
+    s = (VIEWER / "src" / "composables" / "useFpsScheduler.ts").read_text()
+    props = (VIEWER / "src" / "utils" / "wallpaperProperties.ts").read_text()
+    main = (VIEWER / "src" / "main.ts").read_text()
+    assert "wallpaperPropertyListener" in props, "必须监听 WE 属性下发"
+    assert "fpsIdle" in props and "fpsIdle" in main, "属性接线必须读取 fpsIdle"
 
 
 def test_scheduler_contract():
-    s = (CUSTOM / "bd2-fps.js").read_text()
+    result = subprocess.run(
+        ["node", "--input-type=module", "-e", NODE_SCRIPT],
+        cwd=VIEWER,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, f"node failed:\nSTDOUT:\n{result.stdout}\nSTDERR:\n{result.stderr}"
+    assert "fps scheduler PASS" in result.stdout
+
+    s = (VIEWER / "src" / "composables" / "useFpsScheduler.ts").read_text()
     for key in [
-        "__bd2Fps", "__bd2FpsBoost",
-        "IDLE_MS = 5000", "DEFAULT_ACTIVE = 0", "DEFAULT_IDLE = 0",
+        "__bd2Fps", "__bd2FpsBoost", "FPS_IDLE_MS = 5000", "normalizeFpsTarget",
         "cancelAnimationFrame", "queue", "canceled", "nextAt", "refresh",
-        "use strict",
+        "console.warn('[bd2-fps] rAF callback error'", "installed",
+        "getClientRects", "visibilitychange", "pointerdown", "wheel", "keydown",
     ]:
         assert key in s, f"缺 {key}"
-    assert "installed" in s, "默认两档 refresh 时必须能旁路（不安装包装）"
-    assert "fetch(" not in s, "外挂不得联网"
+    assert "fetch(" not in s, "不得联网"
     m = s.replace("http://www.w3.org/2000/svg", "")
-    assert "http://" not in m and "https://" not in m, "外挂不得有远程请求"
-    assert "T_(" not in s, "外挂不得碰 bundle 内部函数"
+    assert "http://" not in m and "https://" not in m, "不得有远程请求"
 
 
 def test_panel_rows():
-    s = (CUSTOM / "bd2-fps.js").read_text()
-    assert "活动帧率 (FPS)" in s, "面板缺活动帧率行"
-    assert "静止帧率 (Idle FPS)" in s, "面板缺静止帧率行"
-    assert "wc-seg__btn--active" in s, "高亮必须复用面板现有 active 样式"
-    assert "data-v-" in s, "注入节点必须复制 Vue scoped 属性，否则样式不生效"
-    assert "MutationObserver" in s and "getClientRects" in s, "面板注入必须等面板出现"
-    assert "bd2-fps-seg" in s, "新增 seg 必须带可排除标记"
-    fav = (CUSTOM / "bd2-fav-random.js").read_text()
-    assert "bd2-fps-seg" in fav, "curLang 必须排除帧率 seg 组（否则 3 按钮组会被误认成语言组）"
-    assert "curLang" in fav
+    panel = (VIEWER / "src" / "components" / "WallpaperControls.vue").read_text()
+    assert "活动帧率 (FPS)" in panel, "面板缺活动帧率行"
+    assert "静止帧率 (Idle FPS)" in panel, "面板缺静止帧率行"
+    assert 'data-bd2-fps="active"' in panel and 'data-bd2-fps="idle"' in panel
+    assert "bd2-fps-seg" in panel and "bd2-fps-row" in panel
+    assert "wc-seg__btn--active" in panel
+    assert "跟随" in panel and "store.fps" in panel and "store.fpsIdle" in panel
+    main = (VIEWER / "src" / "main.ts").read_text()
+    assert "installWallpaperFps" in main and "syncFps" in main
 
 
 def test_integration():
-    carousel = (CUSTOM / "bd2-carousel.js").read_text()
-    assert "__bd2FpsBoost" in carousel, "换人 swap 必须调用帧率提速"
-    template = (ROOT / "templates" / "index.html").read_text()
-    assert "bd2-fps.js?v=DEV" in template, "模板必须挂载帧率脚本"
-    stamp = (ROOT / "tools" / "stamp.py").read_text()
-    assert '"bd2-fps.js"' in stamp, "stamp 必须把帧率脚本装进 assets"
-    live = (ROOT / "index.html").read_text()
-    m = re.search(r"bd2-fps\.js\?v=([0-9a-f]{10})", live)
-    assert m, "线上 index.html 缺帧率脚本版本号"
-    f = LIVE / "assets" / "bd2-fps.js"
-    assert f.exists(), "assets/bd2-fps.js 未生成（先跑 stamp.py）"
-    assert m.group(1) == hashlib.sha256(f.read_bytes()).hexdigest()[:10], \
-        "帧率脚本版本号与内容不一致"
-    verify = (ROOT / "tools" / "verify.py").read_text()
-    assert "bd2-fps.js" in verify, "verify.py 必须校验帧率脚本版本"
+    main = (VIEWER / "src" / "main.ts").read_text()
+    panel = (VIEWER / "src" / "components" / "WallpaperControls.vue").read_text()
+    assert "installWallpaperFps" in main, "入口必须安装帧率调度器"
+    assert "store.fps" in panel and "store.fpsIdle" in panel, "面板必须写入 fps 属性"
+    carousel = (VIEWER / "src" / "utils" / "wallpaperCarousel.ts").read_text()
+    assert "boostWallpaperFps()" in carousel, "换人 swap 必须调用帧率提速"
     makefile = (ROOT / "Makefile").read_text()
     assert "fpscheck" in makefile, "Makefile 缺 fpscheck 目标"
     probe = ROOT / "tools" / "fps_check.py"

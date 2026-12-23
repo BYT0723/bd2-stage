@@ -1,170 +1,161 @@
-"""收藏+随机：静态测试（DOM 行为靠手动清单验证）。"""
-import json, pathlib, re
+"""Favorites, shuffle, timer, and character picker source contracts (Task 7)."""
+import pathlib
+import subprocess
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-CUSTOM = ROOT / "custom"
-LIVE = pathlib.Path(__file__).resolve().parent.parent
-DIST = LIVE
+VIEWER = ROOT / "viewer"
 
-def _db():
-    src = (LIVE / "assets" / "bd2-data.js").read_text()
-    return json.loads(src.split("=", 1)[1].rstrip().rstrip(";"))
+NODE_SCRIPT = r"""
+import assert from 'node:assert/strict'
+import { createServer } from 'vite'
 
-def test_characters_data():
-    db = _db()
-    order = json.load(open(ROOT / "tasks" / "char_order.json"))
-    assert db["order"] == order, "顺序必须=bundle 顺序"
-    assert {v for v in db["elem"].values()} <= {"fire", "water", "wind", "light", "dark", "none"}
-    assert len(db["names"]) == len(order), "每个角色都要有三语言名"
+const server = await createServer({
+  root: process.cwd(),
+  server: { middlewareMode: true },
+  appType: 'custom',
+  logLevel: 'silent',
+})
+try {
+  const picker = await server.ssrLoadModule('/src/utils/wallpaperPicker.ts')
+  const icons = await server.ssrLoadModule('/src/data/elementIcons.ts')
+  const { createPinia, setActivePinia } = await import('pinia')
+  const storeModule = await server.ssrLoadModule('/src/stores/wallpaperPickerStore.ts')
+  const charModule = await server.ssrLoadModule('/src/stores/characterStore.ts')
 
-def test_npc_names_zh():
-    names = _db()["names"]
-    assert names["400070"]["zh"].startswith("内肯"), names["400070"]["zh"]
-    assert names["000001"]["zh"].startswith("罗什")
+  assert.equal(icons.ELEMENT_ORDER.length, 6)
+  assert.deepEqual([...icons.ELEMENT_ORDER], ['fire', 'water', 'wind', 'light', 'dark', 'none'])
+  for (const element of icons.ELEMENT_ORDER) {
+    assert.ok(icons.ELEMENT_ICONS[element].startsWith('data:image/webp;base64,'))
+  }
 
-def test_inject_script():
-    s = (CUSTOM / "bd2-fav-random.js").read_text()
-    for sel in [".wc-list__item", ".wc-listnav", "bd2-wallpaper-favs", "MutationObserver"]:
-        assert sel in s, f"缺 {sel}"
-    assert "T_(" not in s, "外挂不得碰 bundle 内部函数"
-    m = s.replace("http://www.w3.org/2000/svg", "")
-    assert "http://" not in m and "https://" not in m, "外挂不得有远程请求（SVG命名空间除外）"
-    assert "fetch(" not in s, "file协议下fetch会被拦，数据必须内联"
-    assert "__bd2fav" in s, "缺启动标记"
-    assert ":scope > .bd2-bar" not in s, "bar存在性检查不能用:scope限定"
-    assert "idFromButton" in s and "cleanText" in s, "必须文本→id映射"
-    assert "wc-elems" in s, "收藏开关必须并入属性行"
-    assert "buildIndex" in s, "名字映射必须走预建索引（避免每帧 O(n)）"
-    assert "pendingClear" in s, "清属性过滤不得用时间窗猜测"
-    assert "lastFavKey" in s, "自建列表渲染必须有key守卫"
-    assert "renderFavList" in s, "收藏必须是自建独立列表（自有分页）"
-    assert "positionTools" in s, "工具行须按当前模式摆到分页行之前"
-    assert ".bd2-tools{display:flex" in s, "三个随机控件必须在同一行"
-    assert "批量连点" in s, "翻页必须批量连点"
-    assert "heartSvg" in s, "图标须用SVG+填充色"
-    assert "bd2-tri--left" in s and "bd2-tri--right" in s, "翻页须用三角图标（与 wc-tri 统一）"
-    assert "\u2039" not in s and "\u203a" not in s, "翻页不得用 ‹ › 文字符号"
-    assert "d9b26a29" not in s and "d9b26a14" not in s, "hover 禁止半透明洗底（会透出面板底色）"
-    assert ".bd2-timer-toggle.on:hover{background:#d9b26a}" in s, "开启态 hover 必须锁住金底深字"
-    assert "bd2-fav.on svg{fill:#f43f5e" in s, "收藏入口开启态心形必须红填（与行内红心一致）"
-    assert ".bd2-heart.on svg{fill:#f43f5e;stroke:#9f1239}" in s, "已收藏红心必须带深红描边"
-    assert "data-tip" not in s and ".bd2-tip" not in s, "tooltip 已全部禁用，不得残留"
-    assert "stripTitles" in s and "removeAttribute('title')" in s, "全页 title 必须剥掉（含上游节点）"
-    assert ".wc-list__item>.wc-list__name" in s, "长名字必须可压缩"
-    assert "nextPick" in s and "bagKey" in s, "随机必须用洗牌袋，一轮内不重复"
-    assert "timerFire" in s and "startTimer" in s, "定时随机缺失"
-    assert "getClientRects" in s, "定时暂停必须按面板可见性判断（不能用 document.hidden）"
-    assert "timerNextAt = 0" in s and "timerUi = null" in s, "定时器状态变量必须声明（严格模式下未声明会中断整脚本）"
-    assert "piniaCharStore" in s and "__vue_app__" in s, "换人不得依赖面板列表（面板关闭时列表不存在）"
-    assert "setCharacter" in s, "随机/收藏/定时必须走 setCharacter"
-    assert "TIMER_STEPS = [300, 900, 3600]" in s, "间隔档位必须是 5 分/15 分/1 小时"
-    assert "secsLabel" in s, "间隔必须带单位"
-    assert ".wp-logo{display:none!important}" in s, "Logo 渲染必须被移除"
-    assert ".wc-foldrow{display:none!important}" in s, "Logo 配置分组必须被移除"
-    assert "listIds" in s and "st.characters" in s, "页码必须按列表真实顺序（store.characters）算，不能用 DB.order"
-    assert "filteredIds" not in s, "旧的有序表算页逻辑必须删除"
-    assert "pageNums" in s and r"(\d+)\D+(\d+)" in s, "页码解析必须兼容 第a/b页 · a/b ページ · Page a of b"
-    assert "syncListTo" in s, "随机后必须定位到该角色所在页"
-    assert "scrollIntoView" in s, "跳页后列表必须滚进可视区"
-    # 回归：语音补丁新增 JP/KR seg 组（排在语言组前面）后，全局 .wc-seg__btn
-    # 索引会错位（语音 KR→误判 ja）。curLang 必须只认 3 段的角色名语言组。
-    assert "querySelectorAll(SEL.seg)" not in s, "curLang 不能全局查 .wc-seg__btn（语音 seg 会错位索引）"
-    assert "bd2-voice-seg" in s, "curLang 必须排除语音 seg 组"
+  // i18n labels and localized element names.
+  assert.equal(picker.translate('zh', 'panelTitle'), '舞台设置')
+  assert.equal(picker.translate('ja', 'panelTitle'), 'ステージ設定')
+  assert.equal(picker.translate('en', 'panelTitle'), 'Stage Settings')
+  assert.equal(picker.translate('zh', 'favAria', { name: '甲' }), '收藏 甲')
+  assert.equal(picker.elementLabel('zh', 'none'), '无属性')
+  assert.equal(picker.elementLabel('en', 'dark'), 'Dark')
+  assert.equal(picker.formatDurationLabel('zh', 300), '5 分')
+  assert.equal(picker.formatDurationLabel('zh', 3600), '1 小时')
+  assert.deepEqual(picker.nextTimerSeconds(300), 900)
+  assert.deepEqual(picker.nextTimerSeconds(900), 3600)
+  assert.deepEqual(picker.nextTimerSeconds(3600), 300)
+  assert.equal(picker.normalizeTimerSeconds('900'), 900)
+  assert.equal(picker.normalizeTimerSeconds('bogus'), 300)
 
-def test_logo_removed():
-    import json
-    props = json.loads((LIVE / "project.json").read_text())["general"]["properties"]
-    assert "logoScale" not in props, "project.json 不应再有 logoScale 配置"
-    bundle = (ROOT / "tasks" / "bundle-reference.js.txt").read_text()
-    assert "logoVisible:!0" in bundle, "原始 bundle 指纹变化，需复核 Logo 补丁点"
+  // LocalStorage compatibility for favorites, favorite-only, timer, and interval.
+  const memory = new Map()
+  const storage = {
+    getItem: key => memory.has(key) ? memory.get(key) : null,
+    setItem: (key, value) => memory.set(key, String(value)),
+  }
+  const defaults = picker.loadWallpaperPickerState(storage)
+  assert.deepEqual(defaults, { favorites: [], favoriteOnly: false, timerOn: false, timerSecs: 300 })
+  picker.saveWallpaperPickerState({ favorites: ['100101', '100101', '100102'], favoriteOnly: true, timerOn: true, timerSecs: 900 }, storage)
+  assert.equal(memory.get(picker.FAVORITES_KEY), '["100101","100102"]')
+  assert.equal(memory.get(picker.FAVORITE_ONLY_KEY), '1')
+  assert.equal(memory.get(picker.TIMER_KEY), '1')
+  assert.equal(memory.get(picker.TIMER_SECS_KEY), '900')
+  assert.deepEqual(picker.loadWallpaperPickerState(storage), {
+    favorites: ['100101', '100102'], favoriteOnly: true, timerOn: true, timerSecs: 900,
+  })
 
-def test_versions_stamped():
-    html = (LIVE / "index.html").read_text()
-    assert "?v=DEV" not in html, "线上版本号未被 deploy.py 替换"
-    for name in ["bd2-data.js", "bd2-bg-theme.js", "bd2-fav-random.js",
-                 "bd2-carousel.js", "bd2-fps.js"]:
-        m = re.search(re.escape(name) + r"\?v=([0-9a-f]{10})", html)
-        assert m, f"{name} 缺内容哈希版本号"
-        import hashlib
-        h = hashlib.sha256((LIVE / "assets" / name).read_bytes()).hexdigest()[:10]
-        assert m.group(1) == h, f"{name} 版本号与内容不一致（缓存不会刷新）"
+  // Filtering, favorite ordering, pagination and shuffle bag.
+  const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
+  const elems = { a: 'fire', b: 'water', c: 'fire', d: 'dark', e: 'light', f: 'wind', g: 'none', h: 'fire' }
+  assert.deepEqual(picker.filterCharacterIds(ids, elems, 'fire'), ['a', 'c', 'h'])
+  assert.deepEqual(picker.filterCharacterIds(ids, elems, null), ids)
+  assert.deepEqual(picker.favoriteIdsInOrder(ids, new Set(['h', 'c'])), ['c', 'h'])
+  assert.equal(picker.pageCount(0), 1)
+  assert.equal(picker.pageCount(7), 2)
+  assert.equal(picker.clampPage(5, 7), 2)
+  assert.equal(picker.clampPage(0, 0), 1)
+  assert.deepEqual(picker.pageSlice([1, 2, 3, 4, 5, 6, 7], 2), [7])
+  assert.equal(picker.cleanDisplayName('甲 · 乙（本地）'), '甲 · 乙')
+  assert.equal(picker.cleanDisplayName('甲 · 乙 (local)'), '甲 · 乙')
 
-def test_gilded_panel_contract():
-    s = (CUSTOM / "bd2-fav-random.js").read_text()
+  const bag = picker.createShuffleBag()
+  const firstRound = []
+  for (let i = 0; i < 4; i++) firstRound.push(picker.drawFromShuffleBag(bag, ['a', 'b', 'c', 'd']))
+  assert.deepEqual([...firstRound].sort(), ['a', 'b', 'c', 'd'])
+  assert.notEqual(firstRound[3], firstRound[0])
+
+  // Pinia store integration: favorites, filters, random selection, last jump, timer text.
+  setActivePinia(createPinia())
+  const charStore = charModule.useCharacterStore()
+  const pickerStore = storeModule.useWallpaperPickerStore()
+  pickerStore.toggleFavorite('100101')
+  assert.equal(pickerStore.isFavorite('100101'), true)
+  pickerStore.toggleFavoritesMode()
+  assert.equal(pickerStore.favoriteOnly, true)
+  await pickerStore.randomPick(true)
+  assert.equal(charStore.selectedCharacterId, '100101')
+  assert.equal(pickerStore.lastJump.id, '100101')
+  assert.equal(pickerStore.lastJump.page, 1)
+  pickerStore.toggleFavoritesMode()
+  pickerStore.favoriteOnly = false
+  pickerStore.setActiveElement('fire')
+  const fires = charStore.characters.filter(character => character.elem === 'fire').map(character => character.id)
+  assert.ok(fires.length > 0)
+  await pickerStore.randomPick(true)
+  assert.ok(fires.includes(charStore.selectedCharacterId))
+  const page = pickerStore.lastJump.page
+  assert.equal(page, Math.floor(fires.indexOf(charStore.selectedCharacterId) / 6) + 1)
+  assert.equal(charStore.animationCategory, 'character')
+  pickerStore.toggleTimer()
+  assert.equal(pickerStore.timerOn, true)
+  assert.match(pickerStore.timerText(), /秒后换/)
+  charStore.controlsPanelOpen = true
+  assert.equal(pickerStore.timerText(), '面板关闭后计时')
+  charStore.controlsPanelOpen = false
+  pickerStore.stopTimer()
+  pickerStore.timerOn = false
+  assert.equal(pickerStore.timerText(), '定时随机')
+  console.log('wallpaper picker PASS')
+} finally {
+  await server.close()
+}
+"""
+
+
+def test_wallpaper_picker_behavior():
+    result = subprocess.run(
+        ["node", "--input-type=module", "-e", NODE_SCRIPT],
+        cwd=VIEWER,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, f"node failed:\nSTDOUT:\n{result.stdout}\nSTDERR:\n{result.stderr}"
+    assert "wallpaper picker PASS" in result.stdout
+
+
+def test_wallpaper_picker_contracts():
+    component = (VIEWER / "src" / "components" / "WallpaperCharacterPicker.vue").read_text()
+    store = (VIEWER / "src" / "stores" / "wallpaperPickerStore.ts").read_text()
+    utils = (VIEWER / "src" / "utils" / "wallpaperPicker.ts").read_text()
+    controls = (VIEWER / "src" / "components" / "WallpaperControls.vue").read_text()
+    app = (VIEWER / "src" / "App.vue").read_text()
+
     for token in [
-        ".wc-pageslab{display:none!important}",
-        "scrollbar-width:thin!important",
-        "width:clamp(304px,19vw,380px)!important",
-        "right:76px!important",
-        ".wc-panel__header{position:sticky!important",
-        ".wc-row.bd2-pick-row",
-        "bd2-group-start",
-        "data-bd2-group",
-        "decoratePanel",
-        "panel.insertBefore(pick, header.nextSibling)",
-        "groupStage: '舞台'",
-        "focus-visible",
-        "aria-pressed",
-        "aria-current",
-        "shuffleSvg",
-        "clockSvg",
-        "bd2-timer-icon",
-        "syncAttr(rr, 'aria-label', t('randomLabel'))",
-        "syncAttr(i2, 'aria-label', t('secsAria', { s: label }))",
-        ".wc-panel .wc-listnav{display:grid!important",
-        "text-overflow:ellipsis!important"
+        'class="wc-row bd2-pick-row"', 'class="wc-elems"', 'class="wc-elem bd2-fav"',
+        'class="bd2-tools"', 'class="bd2-random"', 'class="bd2-timer-toggle"',
+        'class="bd2-timer-secs"', 'class="wc-list"', 'class="wc-list__item"',
+        'class="bd2-heart"', 'class="wc-listnav"', 'class="bd2-favlist"',
+        'class="bd2-fnav"', 'class="bd2-toast"', 'class="bd2-tri bd2-tri--left"',
+        'class="bd2-tri bd2-tri--right"', 'PICKER_ELEMENT_ORDER', 'ELEMENT_ICONS',
+        'toggleFavorite', 'randomPick(false)', 'toggleTimer', 'cycleTimerSeconds',
+        'favoriteIdsInOrder', 'filterCharacterIds', 'formatDurationLabel',
+        "translate(store.nameLang, 'favAria'",
     ]:
-        assert token in s, f"缺镀金面板契约: {token}"
-    assert "panelTitle: '舞台设置'" in s and "panelTitle: 'Stage Settings'" in s, \
-        "panel title must localize across UI languages"
-    assert s.index("decoratePanel();") < s.index("paintFavTab(); paintTools(); paintTimer();"), \
-        "ensure() must order/group the panel before injecting controls"
-    assert r"txt.replace(/^⏱\s*/, '')" in s, \
-        "timer emoji must be stripped from visible text and replaced by the clock SVG"
-    assert ".wc-panel .wc-listnav .wc-hint{color:#b8ad94!important;opacity:1!important;" in s, \
-        "hint text needs >=4.5:1 contrast over a bright wallpaper behind the translucent panel"
-    assert "font-size:10px!important;font-weight:500!important;" in s and \
-        "opacity:1!important;border:1px solid rgba(217,178,106,.32)!important;" in s, \
-        "local-assets badge must keep its compact style and readable contrast"
-    assert "rr.textContent = '🎲'" not in s, "random button must use an inline SVG, not an OS-dependent emoji"
-    for token in [
-        "prevLabel: '上一页'", "nextLabel: 'Next page'",
-        "numLabel: '{label} 数值'",
-        "syncAttr(document.documentElement, 'lang'",
-        "syncAttr(range, 'aria-label', rowText)",
-        "syncAttr(num, 'aria-label', t('numLabel', { label: rowText }))",
-        "syncAttr(navButtons[0], 'aria-label', t('prevLabel'))",
-        "syncAttr(navButtons[1], 'aria-label', t('nextLabel'))",
-        "prev.setAttribute('aria-label', t('prevLabel'))",
-        "next.setAttribute('aria-label', t('nextLabel'))"
-    ]:
-        assert token in s, f"缺无障碍标签契约: {token}"
-    root = CUSTOM.parent
-    template_html = (root / "templates" / "index.html").read_text()
-    assert '<html lang="zh-CN">' in template_html and \
-        '<html lang="zh-CN">' in (root / "index.html").read_text(), \
-        "document language must be declared in template and stamped index"
-    assert '<main id="app"></main>' in template_html and "<h1 " in template_html, \
-        "stage must expose one main landmark and one document heading"
-
-
-def test_bg_theme_script():
-    s = (CUSTOM / "bd2-bg-theme.js").read_text()
-    assert "prefers-color-scheme" in s, "必须按系统配色选背景"
-    assert "sanitize" in s and "webm|mp4" in s, "启动前必须清洗图片位里的视频值"
-    assert "bd2-wallpaper-prefs" in s, "必须走应用自己的持久化入口"
-    assert "window.__bd2BgLive" in s, "有 WE 属性时交给补丁实时切，不重载"
-    assert "location.reload" in s, "无属性时系统切换后必须重载才生效"
-    assert "bd2-parchment" in s and "bd2-starlit-vault" in s, "默认必须是素纸/星空"
-    assert "http://" not in s and "https://" not in s, "外挂不得有远程请求"
-    assert "fetch(" not in s, "file 协议下 fetch 会被拦"
-    assert "document." not in s, "外挂必须在 bundle 之前只碰 localStorage"
-
-
-def test_dist_matches_live():
-    import hashlib
-    for rel in ["assets/bd2-fav-random.js", "assets/bd2-data.js"]:
-        a, b = DIST / rel, LIVE / rel
-        assert a.exists() and b.exists(), f"缺 {rel}"
-        assert hashlib.sha256(a.read_bytes()).hexdigest() == \
-               hashlib.sha256(b.read_bytes()).hexdigest(), f"dist 与线上不一致: {rel}（回滚点过期）"
+        assert token in component, f"missing picker component token: {token}"
+    assert "<WallpaperCharacterPicker" in controls
+    assert "translate(store.nameLang" in controls or "translate(store.nameLang" in controls
+    assert "picker.installLifecycle()" in app and "picker.teardownLifecycle()" in app
+    assert "window" in store and "__bd2fav" in store and "version: 35" in store and "jump-2" in store
+    for key in ['bd2-wallpaper-favs', 'bd2-wallpaper-favonly', 'bd2-wallpaper-timer', 'bd2-wallpaper-timer-secs']:
+        assert key in utils
+    assert 'TIMER_STEPS = [300, 900, 3600]' in utils
+    assert 'PICKER_PAGE_SIZE = 6' in utils
+    assert 'fetch(' not in utils and 'fetch(' not in store and 'http://' not in utils
+    assert 'MutationObserver' not in utils and 'MutationObserver' not in store
