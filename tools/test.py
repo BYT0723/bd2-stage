@@ -12,6 +12,7 @@ import tests.test_audio_spectrum as audio_spectrum
 import tests.test_now_playing as now_playing
 import tests.test_stage_decoration as stage_decoration
 import tests.test_custom_script_pipeline as script_pipeline
+import tests.test_panel_groups as panel_groups
 
 CASES = [
     carousel.test_script_contract,
@@ -49,6 +50,8 @@ CASES = [
     now_playing.test_now_playing_contract,
     stage_decoration.test_stage_decoration_contract,
     script_pipeline.test_custom_script_pipeline_contract,
+    panel_groups.test_collapsible_group_contract,
+    panel_groups.test_no_search_module_in_pipeline,
 ]
 
 def main():

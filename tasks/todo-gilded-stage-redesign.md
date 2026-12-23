@@ -42,4 +42,4 @@
 
 - Real Windows Wallpaper Engine CEF, native audio/media events, 4K and ultrawide displays, other 233 characters.
 - `make smoke` fails in this headless environment on both `main` and this branch with `TypeError: Cannot read properties of null (reading 'VERTEX_SHADER')` because `tools/smoke.py` launches Chromium with `--disable-gpu` (no WebGL context); unrelated to these changes.
-- Deferred: search/grid pagination, collapsible advanced groups, per-element particles, cover-driven HUD accent, stage presets, full 44px desktop targets, keyboard-operable nested heart controls.
+- Deferred: grid pagination, collapsible advanced groups, per-element particles, cover-driven HUD accent, stage presets, full 44px desktop targets, keyboard-operable nested heart controls.

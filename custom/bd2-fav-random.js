@@ -19,6 +19,7 @@
       panelTitle: '舞台设置', closeLabel: '关闭设置', randomLabel: '随机选一个角色',
       secsAria: '切换随机间隔（当前 {s}）', favTab: '收藏夹', favAria: '收藏 {name}',
       groupStage: '舞台', groupSound: '声音与帧率', groupPanel: '面板',
+      expandLabel: '展开{group}', collapseLabel: '折叠{group}',
       langGroup: '角色名语言', elemGroup: '属性筛选',
       prevLabel: '上一页', nextLabel: '下一页', numLabel: '{label} 数值'
     },
@@ -32,6 +33,7 @@
       panelTitle: 'ステージ設定', closeLabel: '設定を閉じる', randomLabel: 'ランダムに1人選ぶ',
       secsAria: 'ランダム間隔を切り替え（現在 {s}）', favTab: 'お気に入り', favAria: '{name}をお気に入り',
       groupStage: 'ステージ', groupSound: 'サウンドとフレームレート', groupPanel: 'パネル',
+      expandLabel: '{group}を展開', collapseLabel: '{group}を折りたたむ',
       langGroup: 'キャラクター名の言語', elemGroup: '属性フィルター',
       prevLabel: '前のページ', nextLabel: '次のページ', numLabel: '{label} の値'
     },
@@ -45,6 +47,7 @@
       panelTitle: 'Stage Settings', closeLabel: 'Close settings', randomLabel: 'Pick a random character',
       secsAria: 'Change shuffle interval (now {s})', favTab: 'Favorites', favAria: 'Favorite {name}',
       groupStage: 'Stage', groupSound: 'Sound & frame rate', groupPanel: 'Panel',
+      expandLabel: 'Expand {group}', collapseLabel: 'Collapse {group}',
       langGroup: 'Character name language', elemGroup: 'Element filter',
       prevLabel: 'Previous page', nextLabel: 'Next page', numLabel: '{label} value'
     }
@@ -77,6 +80,13 @@
   var bag = [], bagKey = '', lastPick = '';   // 随机洗牌袋：一轮内不重复
   var LS_TIMER = 'bd2-wallpaper-timer';
   var LS_SECS = 'bd2-wallpaper-timer-secs';
+  var LS_GROUPS = 'bd2-wallpaper-groups';
+  var GROUPS = [
+    { id: 'stage', key: 'groupStage' },
+    { id: 'sound', key: 'groupSound' },
+    { id: 'panel', key: 'groupPanel' }
+  ];
+  var openGroups = { stage: false, sound: false, panel: false };
   var timerOn = false, timerSecs = 60, timerHandle = null, timerBusy = false;
   var timerNextAt = 0, timerUi = null;
   var TIMER_STEPS = [300, 900, 3600];   // 5 分 / 15 分 / 1 小时（秒）
@@ -86,6 +96,10 @@
     timerOn = localStorage.getItem(LS_TIMER) === '1';
     var sec = parseInt(localStorage.getItem(LS_SECS) || '', 10);
     timerSecs = TIMER_STEPS.indexOf(sec) >= 0 ? sec : TIMER_STEPS[0];   // 旧值归一到档位
+    var savedGroups = JSON.parse(localStorage.getItem(LS_GROUPS) || '{}');
+    if (savedGroups && typeof savedGroups === 'object') {
+      GROUPS.forEach(function (g) { openGroups[g.id] = savedGroups[g.id] === true; });
+    }
   } catch (e) {}
   function save() {
     try {
@@ -242,7 +256,41 @@
       'stroke-linecap:round;stroke-linejoin:round}',
       '.bd2-tools .bd2-timer-secs{min-height:38px!important;background:rgba(0,0,0,.26)!important;',
       'border-color:rgba(217,178,106,.42)!important}',
-      '.wc-btn:not(.wc-btn--open){box-shadow:0 8px 24px rgba(0,0,0,.42),0 0 0 1px rgba(217,178,106,.34)!important}'
+      '.wc-btn:not(.wc-btn--open){box-shadow:0 8px 24px rgba(0,0,0,.42),0 0 0 1px rgba(217,178,106,.34)!important}',
+      '.wc-panel .wc-row.bd2-group-start{position:relative;margin-top:0!important;padding-top:0!important;border-top:0!important}',
+      '.wc-panel .wc-row.bd2-group-start::before{content:none!important;display:none!important}',
+      '.wc-panel .bd2-group-toggle{display:flex!important;align-items:center;justify-content:space-between;',
+      'gap:8px;width:100%;min-height:38px;margin:0!important;padding:10px 2px 6px!important;',
+      'border:0!important;border-top:1px solid rgba(217,178,106,.22)!important;background:none!important;',
+      'cursor:pointer;font-family:Georgia,"Noto Serif CJK SC","Songti SC",serif!important;font-size:12px!important;',
+      'font-weight:600!important;letter-spacing:.16em!important;color:#e4c58e!important;text-align:left;',
+      'transition:color .16s}',
+      '.wc-panel .bd2-group-toggle:hover{color:#fff0cf!important}',
+      '.wc-panel .bd2-group-toggle__label{display:inline-flex;align-items:center;gap:6px}',
+      '.bd2-toggle-chevron{display:inline-flex;flex:none;color:rgba(217,178,106,.72);transition:transform .18s ease}',
+      '.bd2-toggle-chevron svg{width:15px;height:15px;display:block;fill:none;stroke:currentColor;',
+      'stroke-width:2;stroke-linecap:round;stroke-linejoin:round}',
+      '.wc-panel .bd2-group-toggle[aria-expanded="true"] .bd2-toggle-chevron{transform:rotate(180deg)}',
+      '.wc-panel .bd2-group-toggle[data-bd2-group-toggle="stage"][aria-expanded="false"] ~ [data-bd2-group-member="stage"]{display:none!important}',
+      '.wc-panel .bd2-group-toggle[data-bd2-group-toggle="sound"][aria-expanded="false"] ~ [data-bd2-group-member="sound"]{display:none!important}',
+      '.wc-panel .bd2-group-toggle[data-bd2-group-toggle="panel"][aria-expanded="false"] ~ [data-bd2-group-member="panel"]{display:none!important}',
+      '@media(max-height:800px){',
+      '.wc-panel .wc-panel__header{padding:9px 14px 8px!important;margin-bottom:8px!important}',
+      '.wc-panel .wc-row.bd2-pick-row{margin-bottom:8px!important}',
+      '.wc-panel .wc-seg{min-height:34px!important;margin-top:4px!important}',
+      '.wc-panel .wc-elems{margin:4px 0 6px!important}',
+      '.wc-panel .wc-elems .wc-elem{height:34px!important;min-height:34px!important}',
+      '.wc-panel .bd2-tools{margin-bottom:6px!important}',
+      '.wc-panel .bd2-tools .bd2-random,.wc-panel .bd2-tools .bd2-timer-toggle,',
+      '.wc-panel .bd2-tools .bd2-timer-secs{min-height:36px!important;height:36px!important}',
+      '.wc-panel .wc-list{padding:4px!important;margin-bottom:2px!important}',
+      '.wc-panel .wc-list__item{min-height:34px!important;padding:5px 10px!important}',
+      '.wc-panel .wc-list__item .bd2-heart{padding:3px 6px 3px 4px!important}',
+      '.wc-panel .wc-listnav{margin:2px 0!important}',
+      '.wc-panel .wc-listnav button.wc-listnav__btn{width:32px!important;height:32px!important;'
+        + 'min-width:32px!important;min-height:32px!important}',
+      '.wc-panel .bd2-group-toggle{min-height:34px!important;padding:7px 2px 5px!important}',
+      '}'
     ].join('');
     document.head.appendChild(st);
   }
@@ -287,6 +335,52 @@
       svg.appendChild(p);
     });
     return svg;
+  }
+  function saveGroups() {
+    try { localStorage.setItem(LS_GROUPS, JSON.stringify(openGroups)); } catch (e) {}
+  }
+  function groupLabel(id) {
+    for (var i = 0; i < GROUPS.length; i++) if (GROUPS[i].id === id) return t(GROUPS[i].key);
+    return id;
+  }
+  function syncGroupToggles() {
+    var panel = document.querySelector(SEL.panel);
+    if (!panel) return;
+    for (var i = 0; i < panel.children.length; i++) {
+      var btn = panel.children[i];
+      if (!btn.classList || !btn.classList.contains('bd2-group-toggle')) continue;
+      var id = btn.getAttribute('data-bd2-group-toggle');
+      if (!id || typeof openGroups[id] !== 'boolean') continue;
+      var open = openGroups[id];
+      var label = groupLabel(id);
+      syncAttr(btn, 'aria-expanded', open ? 'true' : 'false');
+      syncAttr(btn, 'aria-label', t(open ? 'collapseLabel' : 'expandLabel', { group: label }));
+      var text = btn.querySelector('.bd2-group-toggle__label');
+      syncText(text, label);
+    }
+  }
+  function toggleGroup(id) {
+    if (!Object.prototype.hasOwnProperty.call(openGroups, id) ||
+        typeof openGroups[id] !== 'boolean') return;
+    openGroups[id] = !openGroups[id];
+    saveGroups();
+    syncGroupToggles();
+  }
+  function groupToggle(id) {
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'bd2-group-toggle';
+    btn.setAttribute('data-bd2-group-toggle', id);
+    var label = document.createElement('span');
+    label.className = 'bd2-group-toggle__label';
+    var chevron = document.createElement('span');
+    chevron.className = 'bd2-toggle-chevron';
+    chevron.setAttribute('aria-hidden', 'true');
+    chevron.appendChild(strokeSvg(['m6 9 6 6 6-6']));
+    btn.appendChild(label);
+    btn.appendChild(chevron);
+    btn.addEventListener('click', function () { toggleGroup(id); });
+    return btn;
   }
   function shuffleSvg() {
     return strokeSvg(['M16 3h5v5', 'M4 20 21 3', 'M21 16v5h-5', 'm15 15 6 6', 'm4 4 5 5']);
@@ -354,16 +448,72 @@
         }
       }
     }
-    function mark(row, label) {
+    var mark = function (row, label) {
       if (!row) return;
       toggleClass(row, 'bd2-group-start', true);
       if (row.getAttribute('data-bd2-group') !== label) row.setAttribute('data-bd2-group', label);
       syncAttr(row, 'role', 'group');
       syncAttr(row, 'aria-label', label);
+    };
+    var startRows = { stage: stageRow, sound: soundRow, panel: panelRow };
+    var defs = [];
+    for (var gi = 0; gi < GROUPS.length; gi++) {
+      var gdef = GROUPS[gi];
+      var grow = startRows[gdef.id];
+      if (grow && grow.parentNode === panel) {
+        defs.push({ id: gdef.id, row: grow, label: t(gdef.key) });
+      }
     }
-    if (stageRow && stageRow !== pick) mark(stageRow, t('groupStage'));
-    if (soundRow && soundRow !== pick) mark(soundRow, t('groupSound'));
-    if (panelRow && panelRow !== pick) mark(panelRow, t('groupPanel'));
+    defs.sort(function (a, b) {
+      return Array.prototype.indexOf.call(panel.children, a.row) -
+        Array.prototype.indexOf.call(panel.children, b.row);
+    });
+    var panelKids = Array.prototype.slice.call(panel.children);
+    for (var pk = 0; pk < panelKids.length; pk++) {
+      var kid = panelKids[pk];
+      if (kid.classList && kid.classList.contains('bd2-group-toggle')) {
+        var kidId = kid.getAttribute('data-bd2-group-toggle');
+        var still = false;
+        for (var di = 0; di < defs.length; di++) if (defs[di].id === kidId) still = true;
+        if (!still) panel.removeChild(kid);
+      } else if (kid.hasAttribute && kid.hasAttribute('data-bd2-group-member')) {
+        kid.removeAttribute('data-bd2-group-member');
+      }
+    }
+    for (var gd = 0; gd < defs.length; gd++) {
+      var def = defs[gd];
+      mark(def.row, def.label);
+      var toggle = null;
+      for (var tc = 0; tc < panel.children.length; tc++) {
+        var candidate = panel.children[tc];
+        if (candidate.classList && candidate.classList.contains('bd2-group-toggle') &&
+            candidate.getAttribute('data-bd2-group-toggle') === def.id) {
+          toggle = candidate;
+          break;
+        }
+      }
+      if (!toggle) {
+        toggle = groupToggle(def.id);
+        panel.insertBefore(toggle, def.row);
+      } else if (toggle.nextElementSibling !== def.row) {
+        panel.insertBefore(toggle, def.row);
+      }
+      var stopRow = gd + 1 < defs.length ? defs[gd + 1].row : null;
+      var node = def.row, controlled = [], mi = 0;
+      while (node) {
+        if (node === stopRow) break;
+        if (node.nodeType === 1 && !node.classList.contains('bd2-group-toggle') &&
+            !node.classList.contains('wc-pageslab')) {
+          syncAttr(node, 'data-bd2-group-member', def.id);
+          if (!node.id) node.id = 'bd2-group-' + def.id + '-' + mi;
+          controlled.push(node.id);
+          mi++;
+        }
+        node = node.nextElementSibling;
+      }
+      syncAttr(toggle, 'aria-controls', controlled.join(' '));
+    }
+    syncGroupToggles();
 
     for (var ir = 0; ir < rows.length; ir++) {
       var rowLabel = rows[ir].querySelector('.wc-row__label > span');
