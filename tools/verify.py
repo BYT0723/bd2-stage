@@ -64,6 +64,15 @@ def main():
         path = ASSETS / name
         assert path.is_file(), f"viewer {kind} 产物缺失: {name}"
         assert sha256(path) == item.get("sha256"), f"viewer {kind} 产物 hash 不符: {name}"
+    chunks = meta.get("chunks")
+    assert isinstance(chunks, list), "viewer metadata 缺少动态分包清单"
+    for item in chunks:
+        name = (item or {}).get("file")
+        assert isinstance(name, str) and pathlib.Path(name).name == name and name.endswith(".js"), \
+            f"viewer metadata chunk 非法: {name}"
+        path = ASSETS / name
+        assert path.is_file(), f"viewer 动态分包缺失: {name}"
+        assert sha256(path) == item.get("sha256"), f"viewer 动态分包 hash 不符: {name}"
     js_path = ASSETS / meta["js"]["file"]
     css_path = ASSETS / meta["css"]["file"]
     assert js_path.stat().st_size > 100_000, "viewer JS 体积异常"

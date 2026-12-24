@@ -141,10 +141,11 @@ try {
 def test_properties_shape():
     assert "fps" in PROPS, "缺活动帧率属性 fps"
     assert "fpsIdle" in PROPS, "缺静止帧率属性 fpsIdle"
+    assert PROPS["fps"]["value"] == "refresh", "fps 默认保持跟随显示器（不限制高刷）"
+    assert PROPS["fpsIdle"]["value"] == "30", "fpsIdle 默认必须是 30 以启用空闲降帧"
     for name in ("fps", "fpsIdle"):
         p = PROPS[name]
         assert p["type"] == "combo", f"{name} 必须是 combo"
-        assert p["value"] == "refresh", f"{name} 默认必须是 refresh（与现状一致）"
         assert [o["value"] for o in p["options"]] == ["30", "60", "refresh"], \
             f"{name} 选项必须是 30/60/refresh"
     assert "FPS" in PROPS["fps"]["text"], "活动帧率文案缺 FPS"

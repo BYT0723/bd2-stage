@@ -210,7 +210,7 @@
 				"order": 121,
 				"text": "静止帧率 (Idle FPS)",
 				"type": "combo",
-				"value": "refresh"
+				"value": "30"
 			},
 			"hud": {
 				"index": 22,

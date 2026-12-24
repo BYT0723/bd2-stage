@@ -91,10 +91,15 @@ def test_audio_spectrum_contract():
         'class="bd2-audio-spectrum-slot"', 'class="bd2-audio-spectrum"',
         'aria-hidden="true"', 'wallpaperRegisterAudioListener', 'isOwnAudioActive()',
         'updateSpectrumLevels', 'spectrumColors', 'getBoundingClientRect',
-        'roundRect', 'shadowBlur', 'ResizeObserver', 'paperTheme', 'destroyed = true',
-        'window.addEventListener(\'resize\'', 'removeEventListener(\'resize\'',
+        'roundRect', 'globalAlpha', 'ResizeObserver', 'paperTheme', 'destroyed = true',
+        'props.visible', 'if (!props.visible', 'removeEventListener(\'resize\'',
     ]:
         assert token in component, f"missing spectrum component token: {token}"
+    assert 'shadowBlur' not in component, "per-bar shadowBlur must stay removed"
+    assert 'fillBars(0.22, glow, 2)' in component and 'fillBars(1, bars, 0)' in component, \
+        "glow pass must use the glow color and a larger bar, then draw crisp bars"
+    hud = (VIEWER / "src" / "components" / "WallpaperMediaHud.vue").read_text()
+    assert ':visible="hudVisible && hasMedia"' in hud, "spectrum must be gated by HUD visibility and media"
     assert 'https://' not in component and 'http://' not in component and 'fetch(' not in component
     assert 'HTMLMediaElement' in gate and '__bd2OwnAudioActive' in gate
     assert 'installOwnAudioGate' in gate and 'addEventListener(name' in gate

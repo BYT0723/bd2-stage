@@ -71,7 +71,7 @@ export const WALLPAPER_DEFAULTS: WallpaperPrefs = {
   shadowScale: 100,
   foregroundOpacity: 0.45,
   fps: 'refresh',
-  fpsIdle: 'refresh',
+  fpsIdle: 30,
   hudVisible: false,
   petalsEnabled: false,
   reflectionFps: 30,

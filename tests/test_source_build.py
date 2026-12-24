@@ -41,6 +41,18 @@ def test_build_viewer_contract():
         assert hashlib.sha256(p.read_bytes()).hexdigest() == item["sha256"]
     assert meta["js"]["file"].endswith(".js")
     assert meta["css"]["file"].endswith(".css")
+    chunks = meta.get("chunks")
+    assert isinstance(chunks, list) and chunks, "viewer-build.json 缺动态分包清单"
+    for item in chunks:
+        name = item["file"]
+        assert pathlib.Path(name).name == name and name.endswith(".js")
+        p = ASSETS / name
+        assert p.is_file(), f"missing built viewer chunk: {p}"
+        assert hashlib.sha256(p.read_bytes()).hexdigest() == item["sha256"]
+    viewer = (VIEWER / "src" / "components" / "SpineViewer.vue").read_text()
+    assert "from 'mediabunny'" not in viewer and "import JSZip from 'jszip'" not in viewer
+    assert "await import('mediabunny')" in viewer and "await import('jszip')" in viewer
+    assert "chunks" in script and "remove_previous_build" in script
 
 
 def test_makefile_viewer_target():

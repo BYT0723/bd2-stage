@@ -41,6 +41,7 @@ try {
   assert.equal(defaults.shadowScale, 100)
   assert.equal(defaults.foregroundOpacity, 0.45)
   assert.equal(defaults.fps, 'refresh')
+  assert.equal(defaults.fpsIdle, 30)
   assert.equal(defaults.reflectionFps, 30)
   assert.equal(defaults.selectedCharacterId, '004302')
 
@@ -73,6 +74,7 @@ try {
   assert.equal(loaded.shadowScale, 125)
   assert.equal(loaded.foregroundOpacity, 0.7)
   assert.equal(loaded.fps, 30)
+  assert.equal(loaded.fpsIdle, 'refresh')
   assert.equal(loaded.hudVisible, true)
   assert.equal(loaded.petalsEnabled, true)
   assert.equal(loaded.reflectionFps, 60)
@@ -100,6 +102,7 @@ try {
   assert.equal(sanitized.uiAccent, '#d9b26a')
   assert.equal(sanitized.selectedCharacterId, '004302')
   assert.equal(sanitized.logoVisible, true)
+  assert.equal(sanitized.fpsIdle, 30)
 
   // Quota retry stores prefs without the background image.
   let calls = 0

@@ -30,9 +30,10 @@ def remove_previous_build() -> None:
         old = json.loads(META.read_text())
     except Exception:
         return
-    for kind in ("js", "css"):
-        name = (old.get(kind) or {}).get("file")
-        if isinstance(name, str) and pathlib.Path(name).name == name and name.startswith("index-"):
+    names = [(old.get(kind) or {}).get("file") for kind in ("js", "css")]
+    names += [(item or {}).get("file") for item in (old.get("chunks") or [])]
+    for name in names:
+        if isinstance(name, str) and pathlib.Path(name).name == name and name.endswith((".js", ".css")):
             target = ASSETS / name
             if target.exists():
                 target.unlink()
@@ -60,8 +61,14 @@ def main() -> int:
         dest = ASSETS / src.name
         shutil.copyfile(src, dest)
         copied[kind] = {"file": src.name, "sha256": sha256(dest)}
+    copied_chunks = []
+    for src in sorted(p for p in dist_assets.glob("*.js") if p != js[0]):
+        dest = ASSETS / src.name
+        shutil.copyfile(src, dest)
+        copied_chunks.append({"file": src.name, "sha256": sha256(dest)})
+    copied["chunks"] = copied_chunks
     META.write_text(json.dumps(copied, indent=2) + "\n")
-    print(f"built viewer: {copied['js']['file']} {copied['css']['file']}")
+    print(f"built viewer: {copied['js']['file']} {copied['css']['file']} chunks={len(copied_chunks)}")
     return 0
 
 

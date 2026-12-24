@@ -9,6 +9,7 @@ assets/*.skel
 assets/index-*.js
 assets/index-*.js.orig
 assets/index-*.css
+assets/*-*.js
 assets/viewer-build.json
 
 # Steam 原始资源

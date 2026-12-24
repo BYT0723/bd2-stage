@@ -170,8 +170,8 @@ def test_project_properties_gilded_and_layers():
     assert "logoScale" not in PROPS
     for path in sorted((ROOT / "backgrounds").glob("bd2-light-*-2560x1440.jpg")):
         assert path.stat().st_size < 1024 * 1024, f"{path.name} too large"
-    for name in ("fps", "fpsIdle"):
-        assert PROPS[name]["value"] == "refresh"
+    assert PROPS["fps"]["value"] == "refresh"
+    assert PROPS["fpsIdle"]["value"] == "30"
     assert PROPS["hud"]["value"] == "off" and PROPS["petals"]["value"] == "off"
     assert [o["value"] for o in PROPS["reflectionFps"]["options"]] == ["15", "30", "60"]
     assert PROPS["reflectionFps"]["value"] == "30"

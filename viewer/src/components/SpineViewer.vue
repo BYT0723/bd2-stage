@@ -165,8 +165,6 @@ import {
   type SkeletonData,
   type Skeleton as SpineSkeleton,
 } from '@esotericsoftware/spine-player'
-import { Output, WebMOutputFormat, BufferTarget, CanvasSource, Quality, canEncodeVideo } from 'mediabunny'
-import JSZip from 'jszip'
 
 import type { Animation, SceneRenderer, Slot } from '@esotericsoftware/spine-player'
 import type { SpinePlayerInternal } from '@/types/spine-player-internal'
@@ -3126,6 +3124,7 @@ async function exportAnimation(transparent: boolean): Promise<void> {
     compositeCanvas.height = canvas.height
     const compositeCtx = compositeCanvas.getContext('2d')!
 
+    const { Output, WebMOutputFormat, BufferTarget, CanvasSource, Quality, canEncodeVideo } = await import('mediabunny')
     const quality = new Quality({ bitrate: 10_000_000 })
     const encodingOptions = {
       width: compositeCanvas.width,
@@ -3247,10 +3246,12 @@ async function exportAnimation(transparent: boolean): Promise<void> {
   }
 }
 
-function exportAnimationFrames(transparent: boolean): Promise<void> {
+async function exportAnimationFrames(transparent: boolean): Promise<void> {
   const p = player
   const cam = manualCamera
-  if (!p || !cam) return Promise.resolve()
+  if (!p || !cam) return
+
+  const JSZip = (await import('jszip')).default
 
   stopCharacterAudio()
   cancelExport = false

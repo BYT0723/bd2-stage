@@ -16,7 +16,7 @@ Brown Dust 2 Live2D 壁纸：234 个角色全本地加载，支持收藏 / 随�
 - 悬浮球选人 + 面板调位置 / 缩放 / 音量 / 语音 / 帧率 / 不透明度 / Logo / 悬浮球；「舞台 / 声音与帧率 / 面板」三组高级设置默认折叠并记住展开状态，低分辨率屏幕保持紧凑
 - 换人转盘：旧人物定格反向转出，新人物随机从左/右 3D 转入；系统“减少动效”时自动关闭
 - 语音按需加载 + 3 路复用，不再换人堆积 Audio 元素
-- 帧率：活动 / 静止两档（30 / 60 / 跟随刷新率），默认跟随显示器；设成 60 / 30 可在不影响手感的前提下省电
+- 帧率：活动 / 静止两档（30 / 60 / 跟随刷新率），默认活动跟随显示器、静止 30fps；两档可在面板或 Wallpaper Engine 属性中调整
 - 显存：2D 渲染用不到的 MSAA / 深度缓冲全部关闭，图层高亮画布按需创建；2560×1440 下比旧版少占约 150–180MB（780M 核显实测）
 - Wallpaper Engine：媒体卡片内嵌与墨金面板统一的频谱；读取当前媒体标题、艺人和封面，并显示本地时钟（默认关闭，属性里开启）
 - 舞台装饰：可选属性舞台粒子（火余烬 / 水水滴 / 风飘叶 / 光尘 / 暗雾 / 香槟花瓣，默认关闭）和贴住脚底的倒影（默认 30fps，属性可调 15/30/60）；系统减少动效时关闭动态装饰
@@ -94,7 +94,7 @@ make verify  # 校验 manifest / viewer 产物 / index.html 引用
 
 | 入库 | 不入库（可重建） |
 | ---- | ---------------- |
-| `viewer/` `templates/` `tools/` `tests/` `Makefile` `index.html` `project.json` | `assets/spines/` `assets/audios/` `assets/index-*.js/.css` `assets/viewer-build.json` `preview.gif` `favicon.ico` |
+| `viewer/` `templates/` `tools/` `tests/` `Makefile` `index.html` `project.json` | `assets/spines/` `assets/audios/` `assets/index-*.js/.css` `assets/*-*.js`（按需分包） `assets/viewer-build.json` `preview.gif` `favicon.ico` |
 
 ## 开发
 

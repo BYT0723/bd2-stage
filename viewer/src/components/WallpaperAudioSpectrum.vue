@@ -2,7 +2,7 @@
   <div
     ref="host"
     class="bd2-audio-spectrum-slot"
-    :style="{ display: active ? 'block' : 'none' }"
+    :style="{ display: active && props.visible ? 'block' : 'none' }"
     aria-hidden="true"
   >
     <canvas ref="canvas" class="bd2-audio-spectrum" aria-hidden="true"></canvas>
@@ -23,7 +23,7 @@ import {
   updateSpectrumLevels,
 } from '@/utils/audioSpectrum'
 
-const props = defineProps<{ palette?: HudPalette | null; paperTheme?: boolean }>()
+const props = defineProps<{ palette?: HudPalette | null; paperTheme?: boolean; visible?: boolean }>()
 
 const BAND_COUNT = SPECTRUM_BAND_COUNT
 const MAX_WIDTH = SPECTRUM_MAX_WIDTH
@@ -39,6 +39,7 @@ let width = 0
 let height = DEFAULT_HEIGHT
 let pixelRatio = 1
 let destroyed = false
+let registered = false
 let resizeObserver: ResizeObserver | null = null
 
 function isLight(): boolean {
@@ -56,6 +57,7 @@ function isLight(): boolean {
 }
 
 function drawBars(boxHeight?: number) {
+  if (!props.visible) return
   const el = canvas.value
   if (!ctx || !el || !width) return
   const h = boxHeight || el.height / pixelRatio || DEFAULT_HEIGHT
@@ -74,21 +76,30 @@ function drawBars(boxHeight?: number) {
   ctx.strokeStyle = line
   ctx.lineWidth = 1
   ctx.stroke()
-  ctx.fillStyle = bars
-  ctx.shadowColor = glow
-  ctx.shadowBlur = Math.min(14, h * 0.12)
-  for (let i = 0; i < BAND_COUNT; i++) {
-    const barHeight = 2 + levels[i] * h * 0.78
-    const x = left + i * step + (step - barWidth) / 2
-    const y = baseline - barHeight
-    if (typeof ctx.roundRect === 'function') {
-      ctx.beginPath()
-      ctx.roundRect(x, y, barWidth, barHeight, barWidth / 2)
-      ctx.fill()
+  const fillBars = (alpha: number, color: string, pad: number) => {
+    ctx!.globalAlpha = alpha
+    ctx!.fillStyle = color
+    const width = barWidth + pad * 2
+    if (typeof ctx!.roundRect === 'function') {
+      ctx!.beginPath()
+      for (let i = 0; i < BAND_COUNT; i++) {
+        const barHeight = 2 + levels[i] * h * 0.78
+        const x = left + i * step + (step - barWidth) / 2 - pad
+        ctx!.roundRect(x, baseline - barHeight - pad, width, barHeight + pad, width / 2)
+      }
+      ctx!.fill()
     } else {
-      ctx.fillRect(x, y, barWidth, barHeight)
+      for (let i = 0; i < BAND_COUNT; i++) {
+        const barHeight = 2 + levels[i] * h * 0.78
+        const x = left + i * step + (step - barWidth) / 2 - pad
+        ctx!.fillRect(x, baseline - barHeight - pad, width, barHeight + pad)
+      }
     }
   }
+  // Two flat passes replace per-bar canvas shadows: a soft halo, then crisp bars.
+  fillBars(0.22, glow, 2)
+  fillBars(1, bars, 0)
+  ctx.globalAlpha = 1
 }
 
 function resize() {
@@ -114,7 +125,7 @@ function resize() {
 }
 
 function onAudio(samples: unknown) {
-  if (destroyed || !isValidAudioSamples(samples)) return
+  if (destroyed || !props.visible || !isValidAudioSamples(samples)) return
   active.value = true
   updateSpectrumLevels(levels, samples, isOwnAudioActive(), SPECTRUM_DECAY)
   drawBars()
@@ -124,15 +135,13 @@ function onResize() {
   resize()
 }
 
-watch(() => props.palette, () => drawBars(), { deep: true })
-watch(() => props.paperTheme, () => drawBars())
-
-onMounted(() => {
-  if (typeof window === 'undefined') return
+function registerAudio() {
+  if (registered || destroyed || typeof window === 'undefined') return
   const registration = window as unknown as {
     wallpaperRegisterAudioListener?: (callback: (samples: unknown) => void) => void
   }
   if (typeof registration.wallpaperRegisterAudioListener !== 'function') return
+  registered = true
   resize()
   if (typeof ResizeObserver !== 'undefined' && host.value) {
     resizeObserver = new ResizeObserver(() => resize())
@@ -144,6 +153,17 @@ onMounted(() => {
   } catch {
     // Missing audio host must not break the wallpaper.
   }
+}
+
+watch(() => props.palette, () => drawBars(), { deep: true })
+watch(() => props.paperTheme, () => drawBars())
+watch(() => props.visible, visible => {
+  if (visible) registerAudio()
+  else active.value = false
+})
+
+onMounted(() => {
+  if (props.visible) registerAudio()
 })
 
 onBeforeUnmount(() => {

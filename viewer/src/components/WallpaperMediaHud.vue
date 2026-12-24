@@ -19,7 +19,7 @@
       <div class="bd2-now-playing-title">{{ title }}</div>
       <div class="bd2-now-playing-details">{{ details }}</div>
     </div>
-    <WallpaperAudioSpectrum :palette="palette" :paper-theme="paperTheme" />
+    <WallpaperAudioSpectrum :palette="palette" :paper-theme="paperTheme" :visible="hudVisible && hasMedia" />
   </div>
 
   <div
