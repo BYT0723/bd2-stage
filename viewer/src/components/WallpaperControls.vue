@@ -25,6 +25,7 @@
       v-if="store.controlsPanelOpen"
       ref="panelRef"
       class="wc-panel"
+      :class="{ 'wc-panel--enter': panelReady }"
       :style="panelStyle"
       role="dialog"
       aria-modal="false"
@@ -395,7 +396,9 @@ const ballRef = ref<HTMLDivElement | null>(null)
 const panelRef = ref<HTMLDivElement | null>(null)
 const panelSize = reactive({ width: 0, height: 0 })
 const panelReady = ref(false)
+const panelPlaced = ref(false)
 let panelObserver: ResizeObserver | null = null
+let panelPlacedFrame: number | null = null
 let dragPointerId: number | null = null
 let dragStart = { pointerX: 0, pointerY: 0, x: 0, y: 0 }
 let dragMoved = false
@@ -457,15 +460,25 @@ const panelStyle = computed(() => {
   return {
     left: `${pos.left}px`,
     top: `${pos.top}px`,
+    transformOrigin: panelOnRight ? 'left center' : 'right center',
     visibility: (panelReady.value ? 'visible' : 'hidden') as 'visible' | 'hidden',
-    transition: dragging.value ? 'none' : 'left 0.18s ease, top 0.18s ease',
+    // Keep the measure-driven first placement instant; only follow later ball moves smoothly.
+    transition: dragging.value || !panelPlaced.value ? 'none' : 'left 0.18s ease, top 0.18s ease',
   }
 })
+
+function cancelPanelPlacedFrame() {
+  if (panelPlacedFrame === null) return
+  cancelAnimationFrame(panelPlacedFrame)
+  panelPlacedFrame = null
+}
 
 watch(() => store.controlsPanelOpen, (open) => {
   panelObserver?.disconnect()
   panelObserver = null
+  cancelPanelPlacedFrame()
   panelReady.value = false
+  panelPlaced.value = false
   panelSize.width = 0
   panelSize.height = 0
   if (!open) return
@@ -477,6 +490,10 @@ watch(() => store.controlsPanelOpen, (open) => {
     panelReady.value = true
   }
   measure()
+  panelPlacedFrame = requestAnimationFrame(() => {
+    panelPlacedFrame = null
+    panelPlaced.value = true
+  })
   if (typeof ResizeObserver !== 'undefined') {
     panelObserver = new ResizeObserver(measure)
     panelObserver.observe(el)
@@ -639,8 +656,30 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   panelObserver?.disconnect()
+  cancelPanelPlacedFrame()
   window.removeEventListener('resize', onResize)
   window.removeEventListener('keydown', onKeyDown)
   window.removeEventListener('pointerdown', onOutsidePointerDown)
 })
 </script>
+
+<style scoped>
+.wc-panel--enter {
+  animation: wc-panel-enter 140ms ease-out;
+}
+@keyframes wc-panel-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wc-panel--enter {
+    animation: none;
+  }
+}
+</style>

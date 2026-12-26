@@ -96,6 +96,12 @@ def test_wallpaper_controls_contracts():
     assert 'ref="panelRef"' in panel
     assert "positionPanelNearBall(" in panel
     assert "ballRect" in panel
+    # Panel enters by fade + scale from the ball-facing edge, not a vertical slide.
+    assert "wc-panel--enter" in panel
+    assert "transformOrigin" in panel
+    assert "scale(0.96)" in panel
+    assert "prefers-reduced-motion: reduce" in panel
+    assert "panelPlaced" in panel
     assert "onOutsidePointerDown" in panel
     assert "addEventListener('pointerdown', onOutsidePointerDown)" in panel
     assert "left:auto!important" not in legacy
