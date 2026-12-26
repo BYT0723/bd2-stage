@@ -81,7 +81,7 @@ make verify  # 校验 manifest / viewer 产物 / index.html 引用
 
 | 入库 | 不入库（可重建） |
 | ---- | ---------------- |
-| `viewer/` `templates/` `tools/` `tests/` `Makefile` `index.html` `project.json` | `assets/spines/` `assets/audios/` `assets/index-*.js/.css` `assets/*-*.js`（按需分包） `assets/viewer-build.json` `preview.gif` `favicon.ico` |
+| `viewer/` `templates/` `tools/` `tests/` `docs/` `tasks/` `Makefile` `index.html` `project.json` | `assets/spines/` `assets/audios/` `assets/index-*.js/.css` `assets/*-*.js`（按需分包） `assets/viewer-build.json` `preview.gif` `favicon.ico` |
 
 ## 开发
 
