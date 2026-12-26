@@ -102,6 +102,9 @@ def test_wallpaper_controls_contracts():
     assert "right:76px!important" not in legacy
     assert "BALL_DOCK_VISIBLE_WIDTH" in panel
     assert "BALL_HOVER_WIDTH" in panel
+    assert "dragStart = { pointerX: event.clientX, pointerY: event.clientY, x: rect.x, y: rect.y }" in panel, (
+        "拖拽必须从当前渲染位置（ballRect）开始，否则贴边后会跳回上次松手位置"
+    )
     assert "store.controlsPanelOpen" in panel
     assert "setAudioLanguage(option.value)" in panel
     assert "日本語" in panel and "한국어" in panel

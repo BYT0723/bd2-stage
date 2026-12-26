@@ -489,9 +489,13 @@ function togglePanel() {
 
 function onBallPointerDown(event: PointerEvent) {
   if (event.button !== 0) return
+  // Docked ball renders at the edge; start the drag from where it is drawn, not the last release point.
+  const rect = ballRect.value
+  ballPos.x = rect.x
+  ballPos.y = rect.y
   dragPointerId = event.pointerId
   dragMoved = false
-  dragStart = { pointerX: event.clientX, pointerY: event.clientY, x: ballPos.x, y: ballPos.y }
+  dragStart = { pointerX: event.clientX, pointerY: event.clientY, x: rect.x, y: rect.y }
   dragging.value = true
   hovered.value = true
   ;(event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId)
