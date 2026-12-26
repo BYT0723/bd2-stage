@@ -35,8 +35,6 @@ export function applyUrlParams(store: ReturnType<typeof useCharacterStore>, sear
   if (ox !== null && Number.isFinite(Number(ox))) store.roleOffsetX = Number(ox)
   const oy = params.get('oy')
   if (oy !== null && Number.isFinite(Number(oy))) store.roleOffsetY = Number(oy)
-  const bg = params.get('bg')
-  if (bg) store.backgroundColor = bg.startsWith('#') ? bg : `#${bg}`
   const logo = params.get('logo')
   if (logo === '0' || logo === 'false') store.logoVisible = false
   if (logo === '1' || logo === 'true') store.logoVisible = true
@@ -61,7 +59,6 @@ export function buildUrl(store: ReturnType<typeof useCharacterStore>): string {
     params.set('scale', String(store.roleScale))
     params.set('ox', String(store.roleOffsetX))
     params.set('oy', String(store.roleOffsetY))
-    params.set('bg', store.backgroundColor)
     params.set('logo', store.logoVisible ? '1' : '0')
     if (store.logoVisible) {
       params.set('logoScale', String(store.logoScale))

@@ -19,6 +19,7 @@ Brown Dust 2 Live2D 壁纸：234 个角色全本地加载，支持收藏 / 随�
 - 帧率：活动 / 静止两档（30 / 60 / 跟随刷新率），默认活动跟随显示器、静止 30fps；两档可在面板或 Wallpaper Engine 属性中调整
 - 显存：2D 渲染用不到的 MSAA / 深度缓冲全部关闭，图层高亮画布按需创建；2560×1440 下比旧版少占约 150–180MB（780M 核显实测）
 - Wallpaper Engine：媒体卡片内嵌与墨金面板统一的频谱；读取当前媒体标题、艺人和封面，并显示本地时钟（默认关闭，属性里开启）
+- 程序化舞台：PixiJS 按现有元素色系实时绘制墨金深色底、角色脚底光池与投影、呼吸光和元素粒子，跟随角色元素、缩放与位置；可在面板中关闭舞台效果对比，系统减少动效时只显示静态舞台，无 WebGL 时回退到 CSS 深色底
 - 舞台装饰：可选属性舞台粒子（火余烬 / 水水滴 / 风飘叶 / 光尘 / 暗雾 / 香槟花瓣，默认关闭）和贴住脚底的倒影（默认 30fps，属性可调 15/30/60）；系统减少动效时关闭动态装饰
 
 ### Wallpaper Engine 音频与媒体
@@ -35,29 +36,15 @@ Brown Dust 2 Live2D 壁纸：234 个角色全本地加载，支持收藏 / 随�
 - [Audio visualization API](https://github.com/wallpaper-engine-team/wallpaper-engine-docs/blob/master/docs/en/web/audio/visualizer.md)
 - [Media properties and thumbnail API](https://github.com/wallpaper-engine-team/wallpaper-engine-docs/blob/master/docs/en/web/audio/media.md)
 
-## 背景（配套壁纸）
+## 舞台
 
-立绘才是主角，所以三张背景都按“低对比舞台”做：中间亮、四周暗、右侧留白给属性面板，
-颜色取自悬浮球的暗金配色，边缘没有画框线（背景是 `object-cover` 且可拖动，边缘一定会被裁）。
+舞台由 `viewer/src/components/WallpaperPixiStage.vue` 使用 PixiJS 8 在角色层下方实时绘制，不再提供背景/前景图片、视频或相关属性：
 
-| 暖金舞台 | 深靛星空 | 素纸 |
-| :-: | :-: | :-: |
-| ![gilded](backgrounds/preview-gilded.jpg) | ![starlit](backgrounds/preview-starlit.jpg) | ![paper](backgrounds/preview-paper.jpg) |
-
-| 文件（2560×1440） | 适合 |
-| ---- | ---- |
-| `backgrounds/bd2-gilded-stage-2560x1440.jpg` | 暖光把人从暗底里托起来，跟暗金 UI 同源（WE 里可以直接手选） |
-| `backgrounds/bd2-starlit-vault-2560x1440.jpg` | **深色默认**，深靛星空正好接住页面自带的星尘粒子 |
-| `backgrounds/bd2-parchment-2560x1440.jpg` | **浅色默认**，干净暖白纸底带细纸纹，适合浅色立绘 |
-
-用法：
-
-- **跟随系统**：默认按 `prefers-color-scheme` 选——浅色用素纸、深色用星空。GNOME 里就是
-  `gsettings set org.gnome.desktop.interface color-scheme prefer-dark`（或 `default`），
-  切完壁纸自己换；页面里执行不了 gsettings，读到的是同一个开关
-- **Wallpaper Engine**：属性面板提供「浅色模式背景 / 深色模式背景」（`background` / `background_dark`），默认留空时按系统配色跟随素纸 / 星空；各自填图或视频就覆盖对应模式，两张都填时系统配色一变就实时切。WE 的 CEF 一般恒报浅色，这时只有浅色那张生效，想固定深色就把两张设成同一张
-- **自定义**：在 Wallpaper Engine 属性面板把「浅色模式背景 / 深色模式背景」指向自己的图片或视频；清空对应属性即可恢复跟随系统
-- 换尺寸 / 换配色：`make bg`，脚本见 `tools/gen_background.py`（`--size 3440x1440`、`--only a`）
+- 墨金深色底与金色地平线，环境光、光柱、脚底光池和投影沿用现有元素色板（火 / 水 / 风 / 光 / 暗 / 无属性），粒子形态与运动也对应元素语义（余烬上升、水滴漂浮、风叶横移、光尘下落、暗雾上浮、金尘）；
+- 元素色板与 `legacy.css` 中的舞台装饰 token 对齐；光影、地平线和粒子锚定角色缩放（`roleScale`）与位置偏移（`roleOffsetX` / `roleOffsetY`）；
+- 面板“PixiJS 舞台效果”开关可随时切换对比，关闭后隐藏 Pixi 画布并显示纯深色底；
+- 开启“减少动效”后只渲染静态构图；WebGL 不可用时保留 CSS 深色渐变回退；
+- 媒体 HUD 与控制面板固定使用深色墨金主题；脚底倒影和属性粒子保持原有行为。
 
 ## 用法
 
@@ -110,7 +97,7 @@ make all     # sync -> build -> verify -> check -> smoke
 
 Viewer 核心源码位于 `viewer/`（vendored 自 `Jelosus2/BD2-L2D-Viewer@b899b92`，MIT），
 桌面壁纸行为直接维护在 Vue/TypeScript 源码中：偏好设置与 Wallpaper Engine 属性归一化、
-Spine 图层/音频池/渲染优化、墨金控制面板、收藏随机定时、换人转盘、主题背景、媒体 HUD/频谱
+Spine 图层/音频池/渲染优化、PixiJS 程序化舞台、墨金控制面板、收藏随机定时、换人转盘、媒体 HUD/频谱
 和舞台装饰都在源码中实现，不再执行字符串级 bundle 补丁或加载外部自定义脚本。
 
 ## 版权

@@ -67,7 +67,7 @@ const details = ref('')
 const hasMedia = ref(false)
 const coverSrc = ref('')
 const palette = shallowRef<HudPalette | null>(null)
-const paperTheme = ref(false)
+const paperTheme = false
 const clockNow = ref(new Date())
 const destroyed = ref(false)
 
@@ -76,7 +76,6 @@ let mediaThumbnailCallback: ((event: ValueOrEvent) => void) | null = null
 let clockTimer: ReturnType<typeof setInterval> | null = null
 let paletteToken = 0
 let selfMedia = false
-let mediaQuery: MediaQueryList | null = null
 
 const hudVisible = computed(() => store.hudVisible)
 const clock = computed(() => formatClock(clockNow.value))
@@ -91,26 +90,12 @@ function clearCover() {
   coverSrc.value = ''
 }
 
-function computePaperTheme(): boolean {
-  const hasLive = !!(store.backgroundLight || store.backgroundDark || (window as unknown as { __bd2BgLive?: boolean }).__bd2BgLive)
-  const hint = `${store.customBackgroundImage || ''} ${store.customBackgroundVideo || ''}`
-  if (hasLive && hint) return /parchment/i.test(hint)
-  try {
-    return typeof window.matchMedia === 'function'
-      && window.matchMedia('(prefers-color-scheme: light)').matches
-  } catch {
-    return false
-  }
-}
-
 function syncPaperTheme() {
-  const paper = computePaperTheme()
-  paperTheme.value = paper
-  ;(window as unknown as WallpaperMediaWindow).__bd2PaperTheme = paper
+  ;(window as unknown as WallpaperMediaWindow).__bd2PaperTheme = paperTheme
   try {
     const root = document.documentElement
-    root.classList.toggle('bd2-paper-theme', paper)
-    root.classList.toggle('bd2-ink-theme', !paper)
+    root.classList.toggle('bd2-paper-theme', false)
+    root.classList.toggle('bd2-ink-theme', true)
   } catch {
     // Class names are only visual hints.
   }
@@ -183,31 +168,15 @@ function onThumbnail(event: ValueOrEvent) {
   applyCoverPalette(src)
 }
 
-function onThemeMediaChange() {
-  syncPaperTheme()
-}
-
 watch(palette, value => {
   ;(window as unknown as WallpaperMediaWindow).__bd2HudPalette = value
 })
-
-watch(
-  () => [store.backgroundLight, store.backgroundDark, store.customBackgroundImage, store.customBackgroundVideo] as const,
-  () => syncPaperTheme(),
-)
 
 onMounted(() => {
   const win = window as unknown as WallpaperMediaWindow
   installOwnAudioGate()
   win.__bd2HudPaletteFromPixels = paletteFromPixels
   syncPaperTheme()
-  try {
-    mediaQuery = window.matchMedia?.('(prefers-color-scheme: light)') ?? null
-    if (mediaQuery?.addEventListener) mediaQuery.addEventListener('change', onThemeMediaChange)
-    else mediaQuery?.addListener?.(onThemeMediaChange)
-  } catch {
-    mediaQuery = null
-  }
 
   const propertiesApi = win.wallpaperRegisterMediaPropertiesListener
   const thumbnailApi = win.wallpaperRegisterMediaThumbnailListener
@@ -242,12 +211,6 @@ onBeforeUnmount(() => {
   if (clockTimer) {
     clearInterval(clockTimer)
     clockTimer = null
-  }
-  try {
-    if (mediaQuery?.removeEventListener) mediaQuery.removeEventListener('change', onThemeMediaChange)
-    else mediaQuery?.removeListener?.(onThemeMediaChange)
-  } catch {
-    // Ignore host cleanup errors.
   }
 })
 </script>

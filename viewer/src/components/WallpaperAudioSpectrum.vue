@@ -47,13 +47,7 @@ function isLight(): boolean {
   if (typeof window !== 'undefined' && typeof (window as unknown as { __bd2PaperTheme?: boolean }).__bd2PaperTheme === 'boolean') {
     return !!(window as unknown as { __bd2PaperTheme?: boolean }).__bd2PaperTheme
   }
-  try {
-    return typeof window !== 'undefined'
-      && typeof window.matchMedia === 'function'
-      && window.matchMedia('(prefers-color-scheme: light)').matches
-  } catch {
-    return false
-  }
+  return false
 }
 
 function drawBars(boxHeight?: number) {

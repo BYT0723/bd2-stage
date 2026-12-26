@@ -82,7 +82,7 @@ def main():
     for marker in [
         "wallpaper-root", "bd2-now-playing", "bd2-stage-petals", "bd2-stage-reflection",
         "bd2-wallpaper-prefs", "bd2-wallpaper-favs", "wallpaperRegisterMediaPropertiesListener",
-        "prefers-color-scheme", "bd2-audio-spectrum", "prefers-reduced-motion",
+        "bd2-pixi-stage", "bd2-audio-spectrum", "prefers-reduced-motion",
     ]:
         assert marker in js, f"viewer 产物缺少源码构建标记: {marker}"
 

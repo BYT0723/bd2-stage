@@ -9,17 +9,6 @@
         inspectMode ? 'top-2' : 'top-16 lg:top-2',
       ]"
     >
-      <button
-        ref="editToggleRef"
-        type="button"
-        @click="toggleBackgroundEditing"
-        :aria-pressed="editingBackground"
-        :disabled="!hasBackgroundImage"
-        v-show="hasBackgroundImage"
-        :class="editButtonClasses"
-      >
-        <BgEditIcon />
-      </button>
       <div class="flex flex-row gap-2">
         <button
           type="button"
@@ -54,73 +43,12 @@
       </div>
     </div>
     <div ref="viewerWrapper" class="relative w-full h-full">
-      <div class="absolute inset-0 overflow-hidden bd2-bg-layer" :style="backgroundContainerStyle">
-        <div
-          v-if="backgroundReady"
-          ref="backgroundImageWrapperRef"
-          :style="backgroundImageStyle"
-          class="bg-image-wrapper"
-          @pointerdown="onBackgroundImagePointerDown"
-        >
-          <img
-            ref="backgroundImageEl"
-            :src="backgroundImage.src"
-            alt="Background"
-            draggable="false"
-            class="w-full h-full object-cover select-none pointer-events-none"
-          />
-        </div>
-        <video
-          v-if="activeBackgroundVideo"
-          :key="activeBackgroundVideo"
-          :src="activeBackgroundVideo"
-          class="bd2-bg-video"
-          muted
-          loop
-          autoplay
-          playsinline
-          @error="onBackgroundVideoError"
-        ></video>
-      </div>
-      <div class="bd2-fg-shadow" :style="shadowStyle" aria-hidden="true"></div>
-      <div
-        v-if="backgroundReady && editingBackground"
-        ref="backgroundOverlayRef"
-        :style="backgroundOverlayStyle"
-        :class="backgroundWrapperClasses"
-        class="bg-editable"
-        @pointerdown="onOverlayPointerDown"
-      >
-        <span
-          v-for="handle in resizeHandles"
-          :key="handle"
-          class="bg-resize-handle"
-          :class="`bg-resize-handle--${handle}`"
-          @pointerdown.stop.prevent="event => onResizeHandlePointerDown(handle, event as PointerEvent)"
-        />
-      </div>
+      <WallpaperPixiStage :enabled="store.pixiStageEnabled" />
       <div ref="container" class="absolute inset-0 z-10"></div>
-      <div v-if="hasForegroundLight" class="bd2-fg-light" :style="foregroundLightStyle">
-        <video
-          v-if="activeForegroundVideo"
-          :key="activeForegroundVideo"
-          :src="activeForegroundVideo"
-          class="bd2-fg-video"
-          muted
-          loop
-          autoplay
-          playsinline
-          @error="onForegroundVideoError"
-        ></video>
-      </div>
       <canvas ref="overlayCanvas" class="absolute inset-0 z-20 pointer-events-none"></canvas>
       <WallpaperStageReflection />
       <WallpaperPetals />
-      <div
-        class="character-hit-layer absolute inset-0 z-30"
-        :style="{ pointerEvents: editingBackground ? 'none' : 'auto' }"
-        @pointerdown="onViewerPointerDown"
-      ></div>
+      <div class="character-hit-layer pointer-events-auto absolute inset-0 z-30" @pointerdown="onViewerPointerDown"></div>
     </div>
     <div
       v-if="store.selectedLayerName"
@@ -142,7 +70,7 @@
   </div>
 </template>
 <script setup lang="ts">
-import { ref, reactive, watch, nextTick, onMounted, onBeforeUnmount, computed, type CSSProperties } from 'vue'
+import { ref, watch, nextTick, onMounted, onBeforeUnmount, computed } from 'vue'
 import { useCharacterStore } from '@/stores/characterStore'
 import { useSettingsStore } from '@/stores/settingsStore'
 import {
@@ -168,20 +96,11 @@ import {
 
 import type { Animation, SceneRenderer, Slot } from '@esotericsoftware/spine-player'
 import type { SpinePlayerInternal } from '@/types/spine-player-internal'
-import {
-  backgroundImageSource,
-  backgroundVideoSource,
-  createBackgroundLayerStyle,
-  createForegroundLightStyle,
-  createShadowStyle,
-  foregroundImageSource,
-  foregroundVideoSource,
-  normalizeAudioVolume,
-} from '@/utils/wallpaperLayers'
+import { normalizeAudioVolume } from '@/utils/wallpaperLayers'
 import { installWallpaperSpinePlayer } from '@/utils/wallpaperSpinePlayer'
 import { createWallpaperCarousel } from '@/utils/wallpaperCarousel'
-import { cachedMediaKind, needsMediaTypeProbe, probeMediaKind } from '@/utils/wallpaperPrefs'
 import WallpaperPetals from '@/components/WallpaperPetals.vue'
+import WallpaperPixiStage from '@/components/WallpaperPixiStage.vue'
 import WallpaperStageReflection from '@/components/WallpaperStageReflection.vue'
 import cutsceneComposites, {
   type CutsceneAnim,
@@ -190,13 +109,11 @@ import cutsceneComposites, {
   type CutsceneCompositeEntry,
 } from '@/utils/cutscene_mappings'
 
-import BgEditIcon from '@/components/icons/BgEditIcon.vue'
 import InspectAnimationIcon from '@/components/icons/InspectAnimationIcon.vue'
 import LayerSelectIcon from '@/components/icons/LayerSelectIcon.vue'
 import MinusIcon from '@/components/icons/MinusIcon.vue'
 import PlusIcon from '@/components/icons/PlusIcon.vue'
 
-type ResizeHandle = 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'nw'
 type CompositeSegment = {
   track: number
   start: number
@@ -252,17 +169,7 @@ type CharacterAudioPool = {
 const container = ref<HTMLDivElement | null>(null)
 const viewerWrapper = ref<HTMLDivElement | null>(null)
 const toolbarRef = ref<HTMLDivElement | null>(null)
-const backgroundImageWrapperRef = ref<HTMLDivElement | null>(null)
-const backgroundOverlayRef = ref<HTMLDivElement | null>(null)
-const backgroundImageEl = ref<HTMLImageElement | null>(null)
 const overlayCanvas = ref<HTMLCanvasElement | null>(null)
-const failedBackgroundVideo = ref('')
-const failedForegroundVideo = ref('')
-const probedBackgroundVideo = ref('')
-const probedForegroundVideo = ref('')
-const resolvedForegroundImageSrc = ref('')
-let backgroundSourceToken = 0
-let foregroundSourceToken = 0
 
 const progress = ref(0)
 const store = useCharacterStore()
@@ -277,33 +184,8 @@ const selectedCharacterUsesDatingTracks = computed(
   () => store.animationCategory === 'dating' && !!selectedCharacter.value?.datingUsesTracks,
 )
 
-const editingBackground = ref(false)
-const backgroundImage = reactive({
-  src: '' as string,
-  naturalWidth: 0,
-  naturalHeight: 0,
-  initialized: false,
-  x: 0,
-  y: 0,
-  width: 0,
-  height: 0,
-})
-
-const resizeHandles: ResizeHandle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
-const containerSize = reactive({ width: 0, height: 0 })
-const isDraggingBackground = ref(false)
-const isResizingBackground = ref(false)
-
-let resizeObserver: ResizeObserver | null = null
-let backgroundImageLoaded = false
-let backgroundImageElement: HTMLImageElement | null = null
 let compositeFrameHandle: number | null = null
 
-let activePointerId: number | null = null
-let activePointerMoveListener: ((event: PointerEvent) => void) | null = null
-const pointerStart = { x: 0, y: 0 }
-const initialRect = { x: 0, y: 0, width: 0, height: 0 }
-const MIN_BACKGROUND_SIZE = 60
 const CHARACTER_CLICK_DRAG_THRESHOLD = 6
 const CHARACTER_IDLE_ANIMATION = 'idle'
 const CHARACTER_MOTION_ANIMATION = 'motion'
@@ -312,87 +194,6 @@ let characterAudioPool: CharacterAudioPool | null = null
 const characterAudioPoolCache: HTMLAudioElement[] = []
 let activeCharacterAudio: HTMLAudioElement | null = null
 let nextCharacterAudioIndex = 0
-
-const backgroundReady = computed(() => backgroundImage.initialized && backgroundImage.width > 0 && backgroundImage.height > 0)
-const hasBackgroundImage = computed(() => backgroundReady.value)
-const activeBackgroundSrc = computed(() => backgroundImageSource(store))
-const rawBackgroundVideo = computed(() => backgroundVideoSource(store))
-const requestedBackgroundVideo = computed(() => rawBackgroundVideo.value || probedBackgroundVideo.value)
-const activeBackgroundVideo = computed(() =>
-  requestedBackgroundVideo.value && requestedBackgroundVideo.value !== failedBackgroundVideo.value ? requestedBackgroundVideo.value : '',
-)
-const rawForegroundVideo = computed(() => foregroundVideoSource(store))
-const requestedForegroundVideo = computed(() => rawForegroundVideo.value || probedForegroundVideo.value)
-const activeForegroundVideo = computed(() =>
-  requestedForegroundVideo.value && requestedForegroundVideo.value !== failedForegroundVideo.value ? requestedForegroundVideo.value : '',
-)
-const foregroundImageSrc = computed(() => resolvedForegroundImageSrc.value)
-const hasForegroundLight = computed(() => !!foregroundImageSrc.value || !!activeForegroundVideo.value)
-const backgroundLayerState = computed(() => ({
-  customBackgroundImage: store.customBackgroundImage,
-  customBackgroundVideo: store.customBackgroundVideo,
-  customForegroundImage: store.customForegroundImage,
-  customForegroundVideo: store.customForegroundVideo,
-  backgroundColor: store.backgroundColor,
-  bgOpacity: store.bgOpacity,
-  roleScale: store.roleScale,
-  roleOffsetX: store.roleOffsetX,
-  roleOffsetY: store.roleOffsetY,
-  shadowOffsetX: store.shadowOffsetX,
-  shadowOffsetY: store.shadowOffsetY,
-  shadowScale: store.shadowScale,
-  foregroundOpacity: store.foregroundOpacity,
-}))
-const shadowStyle = computed(() => createShadowStyle(backgroundLayerState.value))
-const foregroundLightStyle = computed(() =>
-  createForegroundLightStyle(backgroundLayerState.value, foregroundImageSrc.value),
-)
-
-const backgroundRectStyle = computed(() => ({
-  left: `${backgroundImage.x}px`,
-  top: `${backgroundImage.y}px`,
-  width: `${backgroundImage.width}px`,
-  height: `${backgroundImage.height}px`,
-}))
-
-const normalizedBackgroundColor = computed(() => {
-  const color = store.backgroundColor || '#000000'
-  return color.startsWith('#') ? color : `#${color}`
-})
-
-const backgroundContainerStyle = computed<CSSProperties>(() => createBackgroundLayerStyle(backgroundLayerState.value))
-
-const backgroundImageStyle = computed<CSSProperties>(() => ({
-  ...backgroundRectStyle.value,
-  pointerEvents: editingBackground.value ? 'auto' : 'none',
-  cursor: editingBackground.value
-    ? isDraggingBackground.value
-      ? 'grabbing'
-      : 'grab'
-    : 'default',
-}))
-
-const backgroundOverlayStyle = computed<CSSProperties>(() => ({
-  ...backgroundRectStyle.value,
-  pointerEvents: editingBackground.value ? 'auto' : 'none',
-  touchAction: 'none',
-}))
-
-const backgroundWrapperClasses = computed(() => {
-  const classes: string[] = []
-  if (editingBackground.value) classes.push('bg-editable--editing')
-  if (editingBackground.value && isDraggingBackground.value) classes.push('bg-editable--dragging')
-  return classes
-})
-
-const editButtonClasses = computed(() => [
-  'w-8 h-8 p-1.5 rounded-md flex items-center justify-center text-white transition-colors transition-opacity',
-  !hasBackgroundImage.value
-    ? 'opacity-60 cursor-not-allowed'
-    : editingBackground.value
-      ? 'lg:bg-indigo-600/90 lg:hover:bg-indigo-500'
-      : 'lg:bg-gray-800/80 lg:hover:bg-gray-700/80',
-])
 
 let player: SpinePlayer | null = null
 const carousel = createWallpaperCarousel()
@@ -554,7 +355,7 @@ function setSpineAnimation(
 
   if (wantsTracks && mixIndex !== null) {
     const idleName = `idle${mixIndex}`
-    const available = new Set(state.data.skeletonData.animations.map(a => a.name))
+    const available = new Set(state.data.skeletonData.animations.map((a: { name: string }) => a.name))
     if (available.has(animationName) && available.has(idleName)) {
       state.clearTrack(0)
       state.clearTrack(1)
@@ -1115,15 +916,15 @@ function createOverlayInstance(
   return { trackIndex, skeleton, state, segments, source }
 }
 
+const EXPORT_BACKGROUND_COLOR = '#0a0c10'
+
 function clearRendererBackground(renderer: SceneRenderer) {
   const gl = renderer.context?.gl as WebGLRenderingContext | WebGL2RenderingContext | undefined
   if (!gl) return
-  const hex = normalizedBackgroundColor.value
-  const r = parseInt(hex.slice(1, 3), 16) / 255
-  const g = parseInt(hex.slice(3, 5), 16) / 255
-  const b = parseInt(hex.slice(5, 7), 16) / 255
-  const transparentBg = forceTransparentClear || hasBackgroundImage.value
-  gl.clearColor(r, g, b, transparentBg ? 0 : 1)
+  const r = parseInt(EXPORT_BACKGROUND_COLOR.slice(1, 3), 16) / 255
+  const g = parseInt(EXPORT_BACKGROUND_COLOR.slice(3, 5), 16) / 255
+  const b = parseInt(EXPORT_BACKGROUND_COLOR.slice(5, 7), 16) / 255
+  gl.clearColor(r, g, b, forceTransparentClear ? 0 : 1)
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT)
 }
 
@@ -1567,31 +1368,6 @@ function restoreLayerAlphas(skeleton: SpineSkeleton | null, layerName: string, s
   }
 }
 
-function stopPointerTracking(event?: PointerEvent) {
-  if (event && activePointerId !== null && event.pointerId !== activePointerId) return
-  if (activePointerMoveListener) {
-    window.removeEventListener('pointermove', activePointerMoveListener)
-    activePointerMoveListener = null
-  }
-  window.removeEventListener('pointerup', stopPointerTracking)
-  window.removeEventListener('pointercancel', stopPointerTracking)
-  activePointerId = null
-  isDraggingBackground.value = false
-  isResizingBackground.value = false
-}
-
-function startPointerTracking(handler: (event: PointerEvent) => void, pointerId: number) {
-  stopPointerTracking()
-  activePointerId = pointerId
-  activePointerMoveListener = event => {
-    if (activePointerId !== null && event.pointerId !== activePointerId) return
-    handler(event)
-  }
-  window.addEventListener('pointermove', activePointerMoveListener)
-  window.addEventListener('pointerup', stopPointerTracking)
-  window.addEventListener('pointercancel', stopPointerTracking)
-}
-
 function applyPlayerBackgroundTransparency(target?: SpinePlayer | null) {
   const instance = target ?? player
   if (!instance) return
@@ -1607,307 +1383,11 @@ function applyPlayerBackgroundTransparency(target?: SpinePlayer | null) {
 function updateCanvasPointerEvents(target?: SpinePlayer | null) {
   const instance = target ?? player
   if (!instance) return
-  const pointerValue = editingBackground.value || store.wallpaperMode || showingMobileOverlay.value ? 'none' : 'auto'
+  const pointerValue = store.wallpaperMode || showingMobileOverlay.value ? 'none' : 'auto'
   instance.dom.style.pointerEvents = pointerValue
   if (instance.canvas) {
     instance.canvas.style.pointerEvents = pointerValue
   }
-}
-
-function getRenderedBackgroundImage(): HTMLImageElement | null {
-  return backgroundImageEl.value ?? backgroundImageElement
-}
-
-function getToolbarButtonAtPointer(event: PointerEvent): HTMLButtonElement | null {
-  const wrappers = [backgroundImageWrapperRef.value, backgroundOverlayRef.value]
-  const previousPointer = wrappers.map(wrapper => (wrapper ? wrapper.style.pointerEvents : null))
-  wrappers.forEach(wrapper => {
-    if (wrapper) wrapper.style.pointerEvents = 'none'
-  })
-  const element = document.elementFromPoint(event.clientX, event.clientY)
-  wrappers.forEach((wrapper, index) => {
-    if (wrapper && previousPointer[index] !== null) {
-      wrapper.style.pointerEvents = previousPointer[index] as string
-    }
-  })
-  if (!element || !toolbarRef.value) return null
-  const button = element.closest('button')
-  if (button && toolbarRef.value.contains(button)) {
-    return button as HTMLButtonElement
-  }
-  return null
-}
-
-function toggleBackgroundEditing() {
-  if (!hasBackgroundImage.value) return
-  editingBackground.value = !editingBackground.value
-  if (!editingBackground.value) {
-    stopPointerTracking()
-  }
-  updateCanvasPointerEvents()
-}
-
-function setBackgroundSource(src: string | null) {
-  stopPointerTracking()
-  backgroundImageLoaded = false
-  backgroundImage.initialized = false
-  backgroundImage.naturalWidth = 0
-  backgroundImage.naturalHeight = 0
-  backgroundImageElement = null
-  backgroundImage.x = 0
-  backgroundImage.y = 0
-  backgroundImage.width = 0
-  backgroundImage.height = 0
-  backgroundImage.src = src ?? ''
-  if (!src) {
-    editingBackground.value = false
-    updateCanvasPointerEvents()
-    return
-  }
-  loadBackgroundAsset(src)
-  updateCanvasPointerEvents()
-}
-
-function syncBackgroundSource() {
-  const src = activeBackgroundSrc.value
-  const token = ++backgroundSourceToken
-  probedBackgroundVideo.value = ''
-  if (!src) {
-    setBackgroundSource(null)
-    return
-  }
-  if (!needsMediaTypeProbe(src)) {
-    setBackgroundSource(src)
-    return
-  }
-  const cached = cachedMediaKind(src)
-  if (cached === 'video') {
-    setBackgroundSource(null)
-    probedBackgroundVideo.value = src
-    return
-  }
-  if (cached === 'image') {
-    setBackgroundSource(src)
-    return
-  }
-  // Never hand an unverified extensionless URL to <img>; WebKit OOMs decoding video as an image.
-  setBackgroundSource(null)
-  void probeMediaKind(src).then(kind => {
-    if (token !== backgroundSourceToken || activeBackgroundSrc.value !== src) return
-    if (kind === 'video') {
-      probedBackgroundVideo.value = src
-    } else {
-      setBackgroundSource(src)
-    }
-  })
-}
-
-function syncForegroundSource() {
-  const src = foregroundImageSource(store)
-  const token = ++foregroundSourceToken
-  probedForegroundVideo.value = ''
-  resolvedForegroundImageSrc.value = ''
-  if (!src) return
-  if (!needsMediaTypeProbe(src)) {
-    resolvedForegroundImageSrc.value = src
-    return
-  }
-  const cached = cachedMediaKind(src)
-  if (cached === 'video') {
-    probedForegroundVideo.value = src
-    return
-  }
-  if (cached === 'image') {
-    resolvedForegroundImageSrc.value = src
-    return
-  }
-  void probeMediaKind(src).then(kind => {
-    if (token !== foregroundSourceToken || foregroundImageSource(store) !== src) return
-    if (kind === 'video') {
-      probedForegroundVideo.value = src
-    } else {
-      resolvedForegroundImageSrc.value = src
-    }
-  })
-}
-
-function ensureResizeObserver() {
-  if (resizeObserver || !viewerWrapper.value) return
-  if (typeof ResizeObserver === 'undefined') {
-    containerSize.width = viewerWrapper.value.clientWidth
-    containerSize.height = viewerWrapper.value.clientHeight
-    initializeBackground()
-    return
-  }
-  resizeObserver = new ResizeObserver(entries => {
-    const entry = entries[0]
-    const { width, height } = entry.contentRect
-    const prevWidth = containerSize.width
-    const prevHeight = containerSize.height
-    containerSize.width = width
-    containerSize.height = height
-    if (!backgroundImage.initialized) {
-      initializeBackground()
-    } else if (prevWidth > 0 && prevHeight > 0 && (width !== prevWidth || height !== prevHeight)) {
-      const widthRatio = width / prevWidth
-      const heightRatio = height / prevHeight
-      backgroundImage.x *= widthRatio
-      backgroundImage.y *= heightRatio
-      backgroundImage.width *= widthRatio
-      backgroundImage.height *= heightRatio
-    }
-  })
-  resizeObserver.observe(viewerWrapper.value)
-}
-
-function loadBackgroundAsset(source?: string) {
-  const src = source ?? backgroundImage.src
-  const img = new Image()
-  img.src = src
-  const handleLoad = () => {
-    backgroundImageLoaded = true
-    backgroundImage.naturalWidth = img.naturalWidth
-    backgroundImage.naturalHeight = img.naturalHeight
-    backgroundImageElement = img
-    initializeBackground(true)
-  }
-  const handleError = () => {
-    if (src) {
-      store.customBackgroundImage = null
-      setBackgroundSource(null)
-    }
-  }
-  if (img.complete && img.naturalWidth) {
-    handleLoad()
-  } else {
-    img.onload = handleLoad
-    img.onerror = handleError
-  }
-}
-
-function initializeBackground(force = false) {
-  if (!backgroundImageLoaded || !containerSize.width || !containerSize.height) return
-  if (backgroundImage.initialized && !force) return
-  const scale = Math.max(
-    containerSize.width / backgroundImage.naturalWidth,
-    containerSize.height / backgroundImage.naturalHeight,
-  )
-  const width = backgroundImage.naturalWidth * scale
-  const height = backgroundImage.naturalHeight * scale
-  backgroundImage.width = width
-  backgroundImage.height = height
-  backgroundImage.x = (containerSize.width - width) / 2
-  backgroundImage.y = (containerSize.height - height) / 2
-  backgroundImage.initialized = true
-}
-
-function startBackgroundDrag(event: PointerEvent) {
-  if (!editingBackground.value || isResizingBackground.value) return
-  event.preventDefault()
-  event.stopPropagation()
-  isDraggingBackground.value = true
-  pointerStart.x = event.clientX
-  pointerStart.y = event.clientY
-  initialRect.x = backgroundImage.x
-  initialRect.y = backgroundImage.y
-  startPointerTracking(onBackgroundDragMove, event.pointerId)
-}
-
-function onBackgroundDragMove(event: PointerEvent) {
-  const dx = event.clientX - pointerStart.x
-  const dy = event.clientY - pointerStart.y
-  backgroundImage.x = initialRect.x + dx
-  backgroundImage.y = initialRect.y + dy
-}
-
-function startBackgroundResize(handle: ResizeHandle, event: PointerEvent) {
-  if (!editingBackground.value) return
-  event.preventDefault()
-  event.stopPropagation()
-  isResizingBackground.value = true
-  pointerStart.x = event.clientX
-  pointerStart.y = event.clientY
-  initialRect.x = backgroundImage.x
-  initialRect.y = backgroundImage.y
-  initialRect.width = backgroundImage.width
-  initialRect.height = backgroundImage.height
-  startPointerTracking(ev => onBackgroundResizeMove(handle, ev), event.pointerId)
-}
-
-function onBackgroundResizeMove(handle: ResizeHandle, event: PointerEvent) {
-  const dx = event.clientX - pointerStart.x
-  const dy = event.clientY - pointerStart.y
-  let newX = initialRect.x
-  let newY = initialRect.y
-  let newWidth = initialRect.width
-  let newHeight = initialRect.height
-
-  if (handle.includes('e')) {
-    newWidth = Math.max(MIN_BACKGROUND_SIZE, initialRect.width + dx)
-  }
-  if (handle.includes('s')) {
-    newHeight = Math.max(MIN_BACKGROUND_SIZE, initialRect.height + dy)
-  }
-  if (handle.includes('w')) {
-    const width = Math.max(MIN_BACKGROUND_SIZE, initialRect.width - dx)
-    const widthDiff = initialRect.width - width
-    newWidth = width
-    newX = initialRect.x + widthDiff
-  }
-  if (handle.includes('n')) {
-    const height = Math.max(MIN_BACKGROUND_SIZE, initialRect.height - dy)
-    const heightDiff = initialRect.height - height
-    newHeight = height
-    newY = initialRect.y + heightDiff
-  }
-
-  backgroundImage.x = newX
-  backgroundImage.y = newY
-  backgroundImage.width = newWidth
-  backgroundImage.height = newHeight
-}
-
-function onResizeHandlePointerDown(handle: ResizeHandle, event: PointerEvent) {
-  startBackgroundResize(handle, event)
-}
-
-function onBackgroundImagePointerDown(event: PointerEvent) {
-  if (!editingBackground.value) return
-  const toolbarButton = getToolbarButtonAtPointer(event)
-  if (toolbarButton) {
-    toolbarButton.click()
-    return
-  }
-  startBackgroundDrag(event)
-}
-
-function onOverlayPointerDown(event: PointerEvent) {
-  if (!editingBackground.value) return
-  const toolbarButton = getToolbarButtonAtPointer(event)
-  if (toolbarButton) {
-    toolbarButton.click()
-    return
-  }
-  startBackgroundDrag(event)
-}
-
-function drawBackgroundOntoContext(ctx: CanvasRenderingContext2D, targetWidth: number, targetHeight: number) {
-  if (!backgroundReady.value) return
-  const img = getRenderedBackgroundImage()
-  if (!img || !img.complete) return
-  const wrapper = viewerWrapper.value
-  if (!wrapper) return
-  const wrapperRect = wrapper.getBoundingClientRect()
-  if (!wrapperRect.width || !wrapperRect.height) return
-  const imgRect = backgroundImageEl.value?.getBoundingClientRect()
-  if (!imgRect) return
-  const scaleX = targetWidth / wrapperRect.width
-  const scaleY = targetHeight / wrapperRect.height
-  const destX = (imgRect.left - wrapperRect.left) * scaleX
-  const destY = (imgRect.top - wrapperRect.top) * scaleY
-  const destWidth = imgRect.width * scaleX
-  const destHeight = imgRect.height * scaleY
-  ctx.drawImage(img, destX, destY, destWidth, destHeight)
 }
 
 function drawCompositeFrame(
@@ -1920,9 +1400,8 @@ function drawCompositeFrame(
   ctx.save()
   ctx.globalCompositeOperation = 'copy'
   if (!transparent) {
-    ctx.fillStyle = normalizedBackgroundColor.value
+    ctx.fillStyle = EXPORT_BACKGROUND_COLOR
     ctx.fillRect(0, 0, targetWidth, targetHeight)
-    drawBackgroundOntoContext(ctx, targetWidth, targetHeight)
     ctx.globalCompositeOperation = 'source-over'
   } else {
     ctx.clearRect(0, 0, targetWidth, targetHeight)
@@ -1971,37 +1450,6 @@ function requestViewerRedraw() {
 
 watch(inspectMode, requestViewerRedraw)
 
-function onBackgroundVideoError() {
-  failedBackgroundVideo.value = requestedBackgroundVideo.value
-}
-
-function onForegroundVideoError() {
-  failedForegroundVideo.value = requestedForegroundVideo.value
-}
-
-watch(requestedBackgroundVideo, () => {
-  failedBackgroundVideo.value = ''
-})
-
-watch(requestedForegroundVideo, () => {
-  failedForegroundVideo.value = ''
-})
-
-watch(activeBackgroundSrc, () => {
-  syncBackgroundSource()
-})
-
-watch(() => foregroundImageSource(store), () => {
-  syncForegroundSource()
-})
-
-watch(editingBackground, value => {
-  if (!value) {
-    stopPointerTracking()
-  }
-  updateCanvasPointerEvents()
-})
-
 watch(
   () => store.layerVisibility,
   () => {
@@ -2033,10 +1481,6 @@ watch(
   },
   { deep: true },
 )
-
-watch(viewerWrapper, value => {
-  if (value) ensureResizeObserver()
-})
 
 async function load() {
   if (!container.value) return
@@ -2084,7 +1528,6 @@ async function load() {
     ...(jsonUrl && { jsonUrl }),
     atlasUrl,
   rawDataURIs,
-  backgroundColor: store.backgroundColor,
   preserveDrawingBuffer: true,
   premultipliedAlpha: true,
   alpha: true,
@@ -2174,13 +1617,13 @@ async function load() {
         }
       }
       emit('animations', names)
-      const skinNames = skeleton?.data.skins.map(s => s.name) || []
+      const skinNames = skeleton?.data.skins.map((s: { name: string }) => s.name) || []
       emit('skins', skinNames)
-      const slotNames = skeleton?.data.slots.map(slot => slot.name) || []
+      const slotNames = skeleton?.data.slots.map((slot: { name: string }) => slot.name) || []
       store.layerNames = slotNames
-      store.layerVisibility = Object.fromEntries(slotNames.map(name => [name, true]))
+      store.layerVisibility = Object.fromEntries(slotNames.map((name: string) => [name, true]))
       previousLayerVisibility.clear()
-      slotNames.forEach(name => previousLayerVisibility.set(name, true))
+      slotNames.forEach((name: string) => previousLayerVisibility.set(name, true))
 
       const selectAnimation = () => {
         if (!store.selectedAnimation || !names.includes(store.selectedAnimation)) {
@@ -2436,23 +1879,13 @@ watch(
   },
 )
 
-watch(() => store.backgroundColor, () => {
-  applyPlayerBackgroundTransparency()
-  if (compositeActive && overlayInstances.length > 0) {
-    requestPausedCompositeRender()
-  }
-})
-
 watch(() => store.layerSelectionEnabled, enabled => {
   if (!enabled) {
     store.selectedLayerName = null
   }
 })
 
-watch(showingMobileOverlay, value => {
-  if (value) {
-    editingBackground.value = false
-  }
+watch(showingMobileOverlay, () => {
   updateCanvasPointerEvents()
 })
 
@@ -2674,15 +2107,11 @@ function canTriggerCharacterMotion() {
     store.selectedAnimation !== CHARACTER_IDLE_ANIMATION ||
     !store.playing ||
     store.layerSelectionEnabled ||
-    editingBackground.value ||
-    isDraggingBackground.value ||
-    isResizingBackground.value ||
     showingMobileOverlay.value ||
     exportingAnimation ||
     exportingFrames ||
     compositeActive ||
-    forceTransparentClear ||
-    activePointerId !== null
+    forceTransparentClear
   ) {
     return false
   }
@@ -2691,7 +2120,7 @@ function canTriggerCharacterMotion() {
   const current = state?.getCurrent(0)
   if (!state || current?.animation?.name !== CHARACTER_IDLE_ANIMATION || current.next) return false
 
-  return state.data.skeletonData.animations.some(animation => animation.name === CHARACTER_MOTION_ANIMATION)
+  return state.data.skeletonData.animations.some((animation: { name: string }) => animation.name === CHARACTER_MOTION_ANIMATION)
 }
 
 function playCharacterMotion() {
@@ -2699,7 +2128,7 @@ function playCharacterMotion() {
   const state = player.animationState
   if (!state) return false
   const motionAnimation = state.data.skeletonData.animations.find(
-    animation => animation.name === CHARACTER_MOTION_ANIMATION,
+    (animation: { name: string }) => animation.name === CHARACTER_MOTION_ANIMATION,
   )
   if (!motionAnimation) return false
 
@@ -2765,7 +2194,7 @@ function startCharacterClickTracking(event: PointerEvent) {
 }
 
 function onViewerPointerDown(e: PointerEvent) {
-  if (!player || editingBackground.value) return
+  if (!player) return
   if (e.button !== 0) return
 
   if (!store.layerSelectionEnabled) {
@@ -2896,22 +2325,16 @@ function onKeyDown(e: KeyboardEvent) {
 onMounted(() => {
   window.addEventListener('keydown', onKeyDown)
   window.addEventListener('resize', handleWindowResize)
-  ensureResizeObserver()
-  syncBackgroundSource()
-  syncForegroundSource()
   preloadSelectedCharacterAudio()
   void load()
 })
 
 onBeforeUnmount(() => {
-  backgroundSourceToken++
-  foregroundSourceToken++
   window.removeEventListener('keydown', onKeyDown)
   window.removeEventListener('resize', handleWindowResize)
   carousel.destroy()
   clearCharacterClickTracking()
   clearCharacterAudioPool()
-  stopPointerTracking()
   resetComposite()
   clearExternalSkeletonCache()
   if (compositeFrameHandle !== null) {
@@ -2924,11 +2347,6 @@ onBeforeUnmount(() => {
   }
   player?.dispose()
   player = null
-  if (resizeObserver && viewerWrapper.value) {
-    resizeObserver.unobserve(viewerWrapper.value)
-  }
-  resizeObserver?.disconnect()
-  resizeObserver = null
 })
 
 function seek() {
@@ -3575,95 +2993,5 @@ defineExpose({ resetCamera, zoomIn, zoomOut, saveScreenshot, exportAnimation, ex
   border-radius: 50%;
   background: white;
   border: 1px solid #6b7280;
-}
-
-.bd2-bg-video,
-.bd2-fg-video {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  pointer-events: none;
-}
-.bd2-bg-video {
-  z-index: 0;
-}
-.bg-editable {
-  position: absolute;
-  user-select: none;
-  touch-action: none;
-  transition: outline-color 0.2s ease;
-  z-index: 30;
-}
-.bg-editable--editing {
-  outline: 1px dashed rgba(229, 231, 235, 0.7);
-  cursor: grab;
-}
-.bg-editable--dragging {
-  cursor: grabbing;
-}
-.bg-image-wrapper {
-  position: absolute;
-  z-index: 0;
-}
-.bg-resize-handle {
-  position: absolute;
-  width: 12px;
-  height: 12px;
-  border-radius: 2px;
-  background: rgba(255, 255, 255, 0.95);
-  border: 1px solid rgba(55, 65, 81, 0.9);
-  box-sizing: border-box;
-  z-index: 2;
-  pointer-events: auto;
-}
-.bg-resize-handle--n {
-  top: -6px;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  cursor: ns-resize;
-}
-.bg-resize-handle--s {
-  bottom: -6px;
-  left: 50%;
-  transform: translate(-50%, 50%);
-  cursor: ns-resize;
-}
-.bg-resize-handle--e {
-  right: -6px;
-  top: 50%;
-  transform: translate(50%, -50%);
-  cursor: ew-resize;
-}
-.bg-resize-handle--w {
-  left: -6px;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  cursor: ew-resize;
-}
-.bg-resize-handle--ne {
-  top: -6px;
-  right: -6px;
-  transform: translate(50%, -50%);
-  cursor: nesw-resize;
-}
-.bg-resize-handle--nw {
-  top: -6px;
-  left: -6px;
-  transform: translate(-50%, -50%);
-  cursor: nwse-resize;
-}
-.bg-resize-handle--se {
-  bottom: -6px;
-  right: -6px;
-  transform: translate(50%, 50%);
-  cursor: nwse-resize;
-}
-.bg-resize-handle--sw {
-  bottom: -6px;
-  left: -6px;
-  transform: translate(-50%, 50%);
-  cursor: nesw-resize;
 }
 </style>

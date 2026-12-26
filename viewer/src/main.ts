@@ -8,7 +8,6 @@ import { useSettingsStore } from '@/stores/settingsStore'
 import { applyUrlParams } from '@/utils/urlSync'
 import { installWallpaperPropertyListener } from '@/utils/wallpaperProperties'
 import { persistWallpaperPrefs } from '@/utils/wallpaperPrefs'
-import { installBackgroundTheme } from '@/utils/wallpaperTheme'
 import { installWallpaperFps } from '@/composables/useFpsScheduler'
 import App from './App.vue'
 
@@ -16,7 +15,6 @@ const pinia = createPinia()
 const store = useCharacterStore(pinia)
 const settingsStore = useSettingsStore(pinia)
 applyUrlParams(store, window.location.search)
-installBackgroundTheme(store)
 persistWallpaperPrefs(store)
 store.$subscribe((_mutation, state) => {
   persistWallpaperPrefs(state)

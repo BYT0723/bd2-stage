@@ -7,7 +7,6 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import tests.test_wallpaper_prefs as wallpaper_prefs
 import tests.test_wallpaper_layers as wallpaper_layers
 import tests.test_wallpaper_controls as wallpaper_controls
-import tests.test_wallpaper_theme as wallpaper_theme
 import tests.test_carousel as carousel
 import tests.test_fav_random as fav
 import tests.test_fps_mode as fps
@@ -15,6 +14,7 @@ import tests.test_full as full
 import tests.test_audio_spectrum as audio_spectrum
 import tests.test_now_playing as now_playing
 import tests.test_stage_decoration as stage_decoration
+import tests.test_wallpaper_stage as wallpaper_stage
 import tests.test_custom_script_pipeline as script_pipeline
 import tests.test_source_build as source_build
 import tests.test_panel_groups as panel_groups
@@ -32,14 +32,15 @@ CASES = [
     carousel.test_wallpaper_carousel_contracts,
     fav.test_wallpaper_picker_behavior,
     fav.test_wallpaper_picker_contracts,
-    wallpaper_theme.test_wallpaper_theme_behavior,
-    wallpaper_theme.test_wallpaper_theme_contracts,
     now_playing.test_now_playing_behavior,
     now_playing.test_now_playing_contracts,
     audio_spectrum.test_audio_spectrum_behavior,
     audio_spectrum.test_audio_spectrum_contract,
     stage_decoration.test_wallpaper_decoration_behavior,
     stage_decoration.test_wallpaper_decoration_contracts,
+    wallpaper_stage.test_wallpaper_stage_behavior,
+    wallpaper_stage.test_wallpaper_stage_component_contract,
+    wallpaper_stage.test_stage_hit_layer_and_lighting_contracts,
     fps.test_properties_shape,
     fps.test_scheduler_contract,
     fps.test_panel_rows,

@@ -252,31 +252,6 @@
         :aria-label="groupLabel('panel')"
       >
         <div class="wc-row__label">
-          <span>背景不透明度</span>
-          <span class="wc-numwrap">
-            <input
-              class="wc-num"
-              type="text"
-              inputmode="decimal"
-              :value="formatFractionPercent(store.bgOpacity, 1)"
-              aria-label="背景不透明度 数值"
-              @change="onOpacityText('bgOpacity', $event)"
-            />
-            <span class="wc-num__unit">%</span>
-          </span>
-        </div>
-        <input
-          type="range"
-          min="0.05"
-          max="1"
-          step="0.05"
-          :value="store.bgOpacity"
-          aria-label="背景不透明度"
-          @input="store.bgOpacity = clampNumber(Number(($event.target as HTMLInputElement).value), 0.05, 1)"
-        />
-      </div>
-      <div id="bd2-group-panel-1" class="wc-row" data-bd2-group-member="panel">
-        <div class="wc-row__label">
           <span>面板不透明度</span>
           <span class="wc-numwrap">
             <input
@@ -285,7 +260,7 @@
               inputmode="decimal"
               :value="formatFractionPercent(store.panelOpacity, 1)"
               aria-label="面板不透明度 数值"
-              @change="onOpacityText('panelOpacity', $event)"
+              @change="onOpacityText($event)"
             />
             <span class="wc-num__unit">%</span>
           </span>
@@ -299,6 +274,13 @@
           aria-label="面板不透明度"
           @input="store.panelOpacity = clampNumber(Number(($event.target as HTMLInputElement).value), 0.3, 1)"
         />
+      </div>
+      <div id="bd2-group-panel-1" class="wc-row wc-row--inline" data-bd2-group-member="panel">
+        <span class="wc-row__title">PixiJS 舞台效果</span>
+        <label class="wc-switch">
+          <input v-model="store.pixiStageEnabled" type="checkbox" aria-label="PixiJS 舞台效果" />
+          <span>{{ store.pixiStageEnabled ? '已开启' : '已关闭' }}</span>
+        </label>
       </div>
       <div id="bd2-group-panel-2" class="wc-sep" data-bd2-group-member="panel"></div>
       <div id="bd2-group-panel-3" class="wc-foldrow" data-bd2-group-member="panel">
@@ -539,15 +521,15 @@ function onVolumeText(event: Event) {
   input.value = formatFractionPercent(store.volume)
 }
 
-function onOpacityText(key: 'bgOpacity' | 'panelOpacity', event: Event) {
+function onOpacityText(event: Event) {
   const input = event.target as HTMLInputElement
   const parsed = parsePercentInput(input.value)
   if (parsed === null) {
-    input.value = formatFractionPercent(store[key], 1)
+    input.value = formatFractionPercent(store.panelOpacity, 1)
     return
   }
-  store[key] = key === 'bgOpacity' ? clampNumber(parsed, 0.05, 1) : clampNumber(parsed, 0.3, 1)
-  input.value = formatFractionPercent(store[key], 1)
+  store.panelOpacity = clampNumber(parsed, 0.3, 1)
+  input.value = formatFractionPercent(store.panelOpacity, 1)
 }
 
 function onOffsetText(key: 'roleOffsetX' | 'roleOffsetY', event: Event) {

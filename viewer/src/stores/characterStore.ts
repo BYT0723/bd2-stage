@@ -70,8 +70,6 @@ export const useCharacterStore = defineStore('characterStore', {
       loadError: null as string | null,
       reloadToken: 0,
       controlsPanelOpen: false as boolean,
-      backgroundLight: null as string | null,
-      backgroundDark: null as string | null,
       stageEntryToken: 0,
     }
   },

@@ -1,18 +1,12 @@
 import {
-  isVideoPath,
   normalizeFpsMode,
   normalizeReflectionFps,
   normalizeWallpaperColor,
-  normalizeWallpaperPath,
   type FpsMode,
   type WallpaperPrefs,
 } from './wallpaperPrefs'
-import { applyBackgroundToSlots, isDarkScheme, preferredBackgroundForScheme } from './wallpaperTheme'
 
-export type WallpaperPropertyTarget = WallpaperPrefs & {
-  backgroundLight?: string | null
-  backgroundDark?: string | null
-}
+export type WallpaperPropertyTarget = WallpaperPrefs
 export type WallpaperAudioLanguage = 'JP' | 'KR'
 export type WallpaperSettingsTarget = {
   audioLanguage: WallpaperAudioLanguage
@@ -30,7 +24,6 @@ type WallpaperWindow = Window & {
 }
 
 const COLOR_PROPERTY_MAP: Record<string, keyof WallpaperPropertyTarget> = {
-  bgColor: 'backgroundColor',
   uiAccent: 'uiAccent',
   uiButtonBg: 'uiButtonBg',
   uiButtonDot: 'uiButtonDot',
@@ -43,17 +36,12 @@ const PERCENT_PROPERTY_MAP: Record<string, keyof WallpaperPropertyTarget> = {
   roleScale: 'roleScale',
   volume: 'volume',
   logoScale: 'logoScale',
-  bgOpacity: 'bgOpacity',
   panelOpacity: 'panelOpacity',
-  foregroundOpacity: 'foregroundOpacity',
 }
 
 const RAW_NUMBER_PROPERTY_MAP: Record<string, keyof WallpaperPropertyTarget> = {
   roleOffsetX: 'roleOffsetX',
   roleOffsetY: 'roleOffsetY',
-  shadowOffsetX: 'shadowOffsetX',
-  shadowOffsetY: 'shadowOffsetY',
-  shadowScale: 'shadowScale',
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -73,51 +61,6 @@ function parseToggle(value: unknown): boolean | null {
   return null
 }
 
-function applyPathProperty(
-  target: WallpaperPropertyTarget,
-  key: 'background' | 'foreground' | 'bgImage' | 'background_dark' | 'backgroundDark',
-  value: unknown,
-): boolean {
-  const path = normalizeWallpaperPath(value)
-  if (key === 'background' || key === 'bgImage') {
-    target.backgroundLight = path || null
-    const isDark = isDarkScheme()
-    const chosen = isDark
-      ? (target.backgroundDark || target.backgroundLight)
-      : (target.backgroundLight || target.backgroundDark)
-    applyBackgroundToSlots(
-      target as Parameters<typeof applyBackgroundToSlots>[0],
-      chosen || preferredBackgroundForScheme(isDark),
-    )
-    return true
-  }
-  if (key === 'background_dark' || key === 'backgroundDark') {
-    target.backgroundDark = path || null
-    const isDark = isDarkScheme()
-    if (isDark || !target.backgroundLight) {
-      const chosen = isDark
-        ? (target.backgroundDark || target.backgroundLight)
-        : (target.backgroundLight || target.backgroundDark)
-      applyBackgroundToSlots(
-        target as Parameters<typeof applyBackgroundToSlots>[0],
-        chosen || preferredBackgroundForScheme(isDark),
-      )
-    }
-    return true
-  }
-  if (key === 'foreground') {
-    if (isVideoPath(path)) {
-      target.customForegroundVideo = path
-      target.customForegroundImage = null
-    } else {
-      target.customForegroundImage = path || null
-      target.customForegroundVideo = null
-    }
-    return true
-  }
-  return false
-}
-
 export function applyWallpaperProperty(
   target: WallpaperPropertyTarget,
   settings: WallpaperSettingsTarget,
@@ -127,10 +70,6 @@ export function applyWallpaperProperty(
   const value = rawValue && typeof rawValue === 'object' && 'value' in rawValue
     ? (rawValue as { value: unknown }).value
     : rawValue
-
-  if (name === 'background' || name === 'foreground' || name === 'bgImage' || name === 'background_dark' || name === 'backgroundDark') {
-    return applyPathProperty(target, name, value)
-  }
 
   if (name === 'audioLanguage') {
     const lang = String(value ?? '').trim().toUpperCase()
@@ -182,9 +121,7 @@ export function applyWallpaperProperty(
     if (n === null) return false
     const fraction = n / 100
     if (name === 'volume') target.volume = clamp(fraction, 0, 1)
-    else if (name === 'bgOpacity') target.bgOpacity = clamp(fraction, 0.05, 1)
     else if (name === 'panelOpacity') target.panelOpacity = clamp(fraction, 0.3, 1)
-    else if (name === 'foregroundOpacity') target.foregroundOpacity = clamp(fraction, 0, 1)
     else writable[PERCENT_PROPERTY_MAP[name]] = fraction
     return true
   }
@@ -193,13 +130,7 @@ export function applyWallpaperProperty(
   if (rawKey) {
     const n = finitePropertyValue(value)
     if (n === null) return false
-    if (name === 'shadowOffsetX' || name === 'shadowOffsetY' || name === 'roleOffsetX' || name === 'roleOffsetY') {
-      writable[rawKey] = clamp(n, -50, 50)
-    } else if (name === 'shadowScale') {
-      writable[rawKey] = clamp(n, 0, 200)
-    } else {
-      writable[rawKey] = n
-    }
+    writable[rawKey] = clamp(n, -50, 50)
     return true
   }
 

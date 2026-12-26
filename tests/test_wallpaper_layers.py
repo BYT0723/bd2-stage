@@ -31,91 +31,12 @@ try {
   assert.equal(controls.parseOffsetPercent('5%'), 5)
   assert.equal(controls.parseOffsetPercent(99), 50)
   assert.equal(controls.parseOffsetPercent('oops'), null)
-  const base = {
-    customBackgroundImage: './backgrounds/bd2-starlit-vault-2560x1440.jpg',
-    customBackgroundVideo: '',
-    customForegroundImage: './backgrounds/fg.png',
-    customForegroundVideo: '',
-    backgroundColor: '#ffffff',
-    bgOpacity: 1,
-    roleScale: 1,
-    roleOffsetX: 0,
-    roleOffsetY: 0,
-    shadowOffsetX: 0,
-    shadowOffsetY: 0,
-    shadowScale: 100,
-    foregroundOpacity: 0.45,
-  }
-  assert.equal(layers.backgroundImageSource(base), base.customBackgroundImage)
-  assert.equal(layers.backgroundVideoSource(base), '')
-  assert.equal(layers.foregroundImageSource(base), base.customForegroundImage)
-  assert.equal(layers.foregroundVideoSource(base), '')
-
-  const videoInImageSlot = {
-    ...base,
-    customBackgroundImage: './clip.WEBM?x=1',
-    customForegroundImage: './clip.mp4',
-  }
-  assert.equal(layers.backgroundImageSource(videoInImageSlot), null)
-  assert.equal(layers.backgroundVideoSource(videoInImageSlot), './clip.WEBM?x=1')
-  assert.equal(layers.foregroundImageSource(videoInImageSlot), null)
-  assert.equal(layers.foregroundVideoSource(videoInImageSlot), './clip.mp4')
-
-  const explicitVideo = {
-    ...base,
-    customBackgroundImage: './stale.jpg',
-    customBackgroundVideo: './bg.webm',
-    customForegroundImage: './stale.png',
-    customForegroundVideo: './fg.mp4',
-  }
-  assert.equal(layers.backgroundVideoSource(explicitVideo), './bg.webm')
-  assert.equal(layers.foregroundVideoSource(explicitVideo), './fg.mp4')
-
-  const geom = layers.computeShadowGeometry({
-    roleScale: 0.8,
-    roleOffsetX: 5,
-    roleOffsetY: -5,
-    shadowOffsetX: -1,
-    shadowOffsetY: -4,
-    shadowScale: 100,
-  })
-  assert.ok(Math.abs(geom.cx - 45.6) < 1e-9)
-  assert.ok(Math.abs(geom.cy - 90.5) < 1e-9)
-  assert.ok(Math.abs(geom.width - 18.8) < 1e-9)
-  assert.ok(Math.abs(geom.height - 4.96) < 1e-9)
-  const big = layers.computeShadowGeometry({
-    roleScale: 1,
-    roleOffsetX: 0,
-    roleOffsetY: 0,
-    shadowOffsetX: 0,
-    shadowOffsetY: 0,
-    shadowScale: 999,
-  })
-  assert.equal(big.width, 47)
-  assert.equal(big.height, 12.4)
-
-  const bgStyle = layers.createBackgroundLayerStyle({ ...base, backgroundColor: '#abc', bgOpacity: 0.5 })
-  assert.equal(bgStyle.backgroundColor, 'rgba(170, 187, 204, 0.5)')
-  const badColor = layers.createBackgroundLayerStyle({ ...base, backgroundColor: 'bad' })
-  assert.equal(badColor.backgroundColor, 'rgba(255, 255, 255, 1)')
-
-  const shadow = layers.createShadowStyle(base)
-  assert.equal(shadow.zIndex, 5)
-  assert.equal(shadow.pointerEvents, 'none')
-  assert.match(String(shadow.background), /radial-gradient\(closest-side,rgba\(0,0,0,\.75\)/)
-
-  const light = layers.createForegroundLightStyle({ ...base, foregroundOpacity: 0.8 }, './fg.png')
-  assert.equal(light.zIndex, 20)
-  assert.equal(light.mixBlendMode, 'screen')
-  assert.equal(light.opacity, '0.80')
-  assert.equal(light.backgroundImage, 'url("./fg.png")')
-  assert.match(String(light.maskImage), /radial-gradient\(ellipse 23\.5% 6\.2% at 52% 94\.5%/)
-  assert.equal(light.webkitMaskImage, light.maskImage)
-  assert.equal(layers.createForegroundLightStyle(base, null).backgroundImage, 'none')
 
   assert.equal(layers.normalizeAudioVolume(0.35), 0.35)
   assert.equal(layers.normalizeAudioVolume(2), 1)
   assert.equal(layers.normalizeAudioVolume(Number.NaN), 0)
+  assert.equal(layers.backgroundImageSource, undefined)
+  assert.equal(layers.createShadowStyle, undefined)
 
   console.log('wallpaper layers PASS')
 } finally {
@@ -139,31 +60,33 @@ def test_wallpaper_layers_behavior():
 def test_wallpaper_viewer_core_contracts():
     viewer = (VIEWER / "src" / "components" / "SpineViewer.vue").read_text()
     player = (VIEWER / "src" / "utils" / "wallpaperSpinePlayer.ts").read_text()
-
-    # Background/foreground layers and media.
-    assert 'class="absolute inset-0 overflow-hidden bd2-bg-layer"' in viewer
-    assert 'class="bd2-bg-video"' in viewer
-    assert 'class="bd2-fg-shadow"' in viewer
-    assert 'class="bd2-fg-light"' in viewer
-    assert 'class="bd2-fg-video"' in viewer
-    assert 'class="character-hit-layer' in viewer
-
-    # Shadow + light geometry, stack order, mask and video fallback.
-    assert "createShadowStyle" in viewer
-    assert "createForegroundLightStyle" in viewer
-    assert "onBackgroundVideoError" in viewer
-    assert "onForegroundVideoError" in viewer
-    # Extensionless HTTP media (xwallpaperd alias URLs) must be probed before
-    # rendering as an image; WebKit OOMs when <img> receives video bytes.
-    assert "needsMediaTypeProbe" in viewer and "probeMediaKind" in viewer
-    assert "syncBackgroundSource" in viewer and "syncForegroundSource" in viewer
-    assert "watch(requestedBackgroundVideo" in viewer
-    assert "watch(requestedForegroundVideo" in viewer
-    assert "probedBackgroundVideo" in viewer and "probedForegroundVideo" in viewer
-    assert "probeMediaKind(src)" in viewer
     prefs_ts = (VIEWER / "src" / "utils" / "wallpaperPrefs.ts").read_text()
-    assert "method: 'HEAD'" in prefs_ts
-    assert "mediaKindCache" in prefs_ts
+    layers_ts = (VIEWER / "src" / "utils" / "wallpaperLayers.ts").read_text()
+    sidebar = (VIEWER / "src" / "components" / "AnimationSideBar.vue").read_text()
+
+    # Procedural stage mount and removal of old background/foreground layers.
+    assert "<WallpaperPixiStage" in viewer
+    assert 'class="character-hit-layer' in viewer
+    for token in [
+        "bd2-bg-layer", "bd2-bg-video", "bd2-fg-shadow", "bd2-fg-light", "bd2-fg-video",
+        "bg-editable", "backgroundOverlayRef", "backgroundImageWrapperRef", "BgEditIcon",
+        "editingBackground", "toggleBackgroundEditing", "syncBackgroundSource", "syncForegroundSource",
+        "needsMediaTypeProbe", "probeMediaKind", "onBackgroundVideoError", "onForegroundVideoError",
+        "probedBackgroundVideo", "probedForegroundVideo", "drawBackgroundOntoContext",
+    ]:
+        assert token not in viewer, f"legacy background token still in SpineViewer: {token}"
+    for token in ["BG Color", "onColorChange", "colorInput", "store.backgroundColor"]:
+        assert token not in sidebar, f"legacy background control still in AnimationSideBar: {token}"
+    for token in [
+        "createShadowStyle", "createForegroundLightStyle", "computeShadowGeometry",
+        "createBackgroundLayerStyle", "backgroundImageSource", "foregroundImageSource",
+    ]:
+        assert token not in layers_ts, f"legacy layer helper still present: {token}"
+    for token in [
+        "method: 'HEAD'", "mediaKindCache", "DEFAULT_BACKGROUND_LIGHT", "DEFAULT_BACKGROUND_DARK",
+        "customBackgroundImage", "customForegroundImage", "bgOpacity", "foregroundOpacity", "shadowScale",
+    ]:
+        assert token not in prefs_ts, f"legacy pref token still present: {token}"
 
     # Audio pool reuses three elements, preload none, property listeners.
     assert "characterAudioPoolCache" in viewer
@@ -202,4 +125,3 @@ def test_wallpaper_viewer_core_contracts():
     assert "__bd2CarouselSwap" not in viewer and "__bd2CarouselEnter" not in viewer
     assert 'v-show="!showingMobileOverlay && !store.wallpaperMode"' in viewer, \
         "wallpaper mode must hide the upstream timeline seek bar"
-    assert ".bd2-bg-video" in viewer and ".bd2-fg-video" in viewer

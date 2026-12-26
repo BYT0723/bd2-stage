@@ -106,20 +106,6 @@
           {{ toggleLabel }}
         </button>
       </div>
-      <div class="p-2 flex">
-        <button
-          class="flex-1 bg-gray-600 hover:bg-gray-500 text-white rounded shadow transition px-4 py-2"
-          @click="colorInput?.click()"
-        >
-          BG Color
-        </button>
-        <input
-          ref="colorInput"
-          type="color"
-          class="hidden"
-          @input="onColorChange"
-        />
-      </div>
       <div class="p-2 flex gap-2 items-center">
         <button
           class="flex-1 bg-gray-600 hover:bg-gray-500 text-white rounded shadow transition px-4 py-2"
@@ -208,7 +194,6 @@ const props = defineProps<{ animations: string[]; skins: string[]; exporting: bo
 const { animations, skins, exporting, screenshotting } = toRefs(props)
 
 const store = useCharacterStore()
-const colorInput = ref<HTMLInputElement | null>(null)
 const transparentBg = ref(false)
 const showExportMenu = ref(false)
 const desktopExportRef = ref<HTMLElement | null>(null)
@@ -221,11 +206,6 @@ const emit = defineEmits(['select', 'reset-camera', 'screenshot', 'export-animat
 function select(name: string) {
   emit('select', name)
   store.selectedAnimation = name
-}
-
-function onColorChange(e: Event) {
-  const input = e.target as HTMLInputElement
-  store.backgroundColor = input.value
 }
 
 function onScreenshot() {

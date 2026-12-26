@@ -1,7 +1,7 @@
 # bd2-stage · BD2 立绘舞台
 PY ?= python3
 
-.PHONY: help sync viewer build verify check smoke fpscheck all manifest bg
+.PHONY: help sync viewer build verify check smoke fpscheck all manifest
 
 help:
 	@echo "make sync      同步上游素材到 assets/（HEAD 比对，必要时 --refresh）"
@@ -11,7 +11,6 @@ help:
 	@echo "make check     静态检查 + 全部测试"
 	@echo "make smoke     无头浏览器冒烟（抓未捕获异常）"
 	@echo "make fpscheck  运行时帧率探针（真实 GPU；软件渲染时 SKIP）"
-	@echo "make bg        重新生成配套背景图（backgrounds/）"
 	@echo "make all       sync -> build -> verify -> check -> smoke"
 
 sync:
@@ -37,8 +36,5 @@ smoke:
 
 fpscheck:
 	$(PY) tools/fps_check.py
-
-bg:
-	$(PY) tools/gen_background.py
 
 all: sync build verify check smoke

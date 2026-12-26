@@ -86,6 +86,8 @@ def test_wallpaper_controls_contracts():
     reset_line = next(line for line in panel.splitlines() if 'id="bd2-group-panel-6"' in line)
     assert 'data-bd2-group-member="panel"' in reset_line, "重置按钮必须随面板组折叠"
     assert "悬浮按钮自动缩进" in panel
+    assert "PixiJS 舞台效果" in panel and "store.pixiStageEnabled" in panel
+    assert 'aria-label="PixiJS 舞台效果"' in panel
     assert "Jelosus2/BD2-L2D-Viewer" in panel
 
     # Stage/panel controls and raw-percent offset handling.
@@ -93,7 +95,7 @@ def test_wallpaper_controls_contracts():
     assert "formatOffsetPercent(store.roleOffsetX)" in panel
     assert "parseOffsetPercent" in panel
     assert "语音音量" in panel
-    assert "背景不透明度" in panel and "面板不透明度" in panel
+    assert "背景不透明度" not in panel and "面板不透明度" in panel
     assert "formatFractionPercent(store.roleScale)" in panel
 
     # Wallpaper mode hides the upstream viewer toolbar.
