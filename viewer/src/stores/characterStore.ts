@@ -12,7 +12,7 @@ export interface Character {
   spine: string
   cutscene: string
   dating: string
-  audio: string
+  audioFiles?: Partial<Record<'JP' | 'KR', string[]>>
   icon: string
   displayMode?: CharacterDisplayMode
   datingUsesTracks?: boolean

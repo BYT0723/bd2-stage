@@ -180,10 +180,11 @@ try {
   assert.equal(target.fps, 60)
   assert.equal('customBackgroundImage' in target, false)
 
-  // Uploaded custom char defaults + 234 legacy names/elements.
+  // Character store defaults + 233 current upstream names/elements.
   setActivePinia(createPinia())
   const store = storeModule.useCharacterStore()
-  assert.equal(store.characters.length, 234)
+  assert.equal(store.characters.length, 233)
+  assert.ok(store.characters.every(c => !c.id.startsWith('npc-illust_')))
   assert.equal(store.selectedCharacterId, '004302')
   assert.equal(store.selectedAnimation, 'idle')
   assert.equal(store.selectedSkin, 'default')
@@ -193,6 +194,14 @@ try {
   const selected = store.characters.find(c => c.id === '004302')
   assert.ok(selected)
   assert.equal(selected.elem, 'wind')
+  assert.ok(selected.audioFiles.JP[0].endsWith('.webm'))
+  const palette = store.characters.find(c => c.id === '004292')
+  assert.ok(palette)
+  assert.ok(palette.names.en.startsWith('Palette · '))
+  assert.ok(palette.names.zh.startsWith('帕莱特 · '))
+  assert.ok(palette.names.ja.startsWith('パレット · '))
+  assert.deepEqual(palette.audioFiles.JP, ['004292/JP/1.wav', '004292/JP/2.wav', '004292/JP/3.wav'])
+  assert.equal(palette.audioFiles.KR.length, 3)
   for (const lang of ['zh', 'ja', 'en']) {
     assert.ok(selected.names[lang].length > 0)
     for (const c of store.characters) assert.ok(c.names[lang].length > 0)

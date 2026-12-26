@@ -1,14 +1,14 @@
 # bd2-stage · BD2 立绘舞台
 
-Brown Dust 2 Live2D 壁纸：234 个角色全本地加载，支持收藏 / 随机 / 定时轮播。
+Brown Dust 2 Live2D 壁纸：233 个角色全本地加载，支持收藏 / 随机 / 定时轮播。
 
-> EN: A Brown Dust 2 Live2D wallpaper with 234 local characters, favorites, shuffle and timer autoplay. Viewer core by [Jelosus2/BD2-L2D-Viewer](https://github.com/Jelosus2/BD2-L2D-Viewer).
+> EN: A Brown Dust 2 Live2D wallpaper with 233 local characters, favorites, shuffle and timer autoplay. Viewer core by [Jelosus2/BD2-L2D-Viewer](https://github.com/Jelosus2/BD2-L2D-Viewer).
 
 ![preview](preview.png)
 
 ## 功能
 
-- 234 角色，点击人物会做动作、说语音（日语 / 韩语）
+- 233 角色，点击人物会做动作、说语音（日语 / 韩语）
 - 按火 / 水 / 风 / 光 / 暗属性筛选
 - ❤ 收藏：列表项右侧点心只收藏不切换；属性行末图标进独立收藏列表（自带分页）
 - 🎲 随机：洗牌袋保证一轮内不重复，随机后自动跳到该角色所在页
@@ -72,12 +72,12 @@ xwallpaper --output all /path/to/bd2-stage/index.html
 素材不入库，`git clone` 后恢复：
 
 ```sh
-make sync    # 同步上游素材到 assets/（约 517MB）
+make sync    # 同步上游素材到 assets/（约 571MB）
 make build   # 从 viewer/ 源码构建 + 生成 index.html
 make verify  # 校验 manifest / viewer 产物 / index.html 引用
 ```
 
-上游 `main` 已删除旧版素材并改为不兼容的新结构；`tools/mirror.py` 固定到最后一个仍含旧版素材的提交 `6dba5e6c4953261bd49414033758c69f356aa7b0`，并通过 jsDelivr 多节点与 Raw GitHub 回退下载，全新 clone 可直接 `make sync` 拉取全部素材。
+`tools/mirror.py` 直接读取当前上游站点的 `standing-previews.json`、prototype catalog 与 scene JSON，按清单校验并下载 Spine 4.2 骨架、单页图集与日语/韩语语音（webm/wav 原格式保留），同时生成 `tasks/` 与 `viewer/src/` 下的角色列表、元素/多语言补充数据；陈旧资源会在完整同步后清理，全新 clone 可直接 `make sync` 拉取全部素材。
 
 | 入库 | 不入库（可重建） |
 | ---- | ---------------- |

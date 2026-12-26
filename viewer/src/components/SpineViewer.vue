@@ -75,6 +75,7 @@ import { useCharacterStore } from '@/stores/characterStore'
 import { useSettingsStore } from '@/stores/settingsStore'
 import {
   SpinePlayer,
+  Physics,
   Vector2,
   Vector3,
   CameraController,
@@ -361,7 +362,7 @@ function setSpineAnimation(
       state.clearTrack(1)
 
       p.skeleton?.setToSetupPose()
-      p.skeleton?.updateWorldTransform()
+      p.skeleton?.updateWorldTransform(Physics.update)
 
       const idleEntry = state.setAnimation(0, idleName, true)
       const mixEntry = state.setAnimation(1, animationName, options.loop)
@@ -386,7 +387,7 @@ function setSpineAnimation(
     state.clearTrack(1)
 
     p.skeleton?.setToSetupPose()
-    p.skeleton?.updateWorldTransform()
+    p.skeleton?.updateWorldTransform(Physics.update)
   } else {
     state.clearTrack(1)
   }
@@ -834,7 +835,7 @@ function applySegmentsToState(
   state.clearTracks()
   skeleton.setToSetupPose()
   skeleton.setSlotsToSetupPose()
-  skeleton.updateWorldTransform()
+  skeleton.updateWorldTransform(Physics.update)
   if (!segments.length) return
 
   segments.sort((a, b) => a.start - b.start)
@@ -877,7 +878,7 @@ function applySegmentsToState(
   }
 
   state.apply(skeleton)
-  skeleton.updateWorldTransform()
+  skeleton.updateWorldTransform(Physics.update)
 }
 
 function overlayActiveAt(segments: CompositeSegment[], time: number): boolean {
@@ -1038,7 +1039,7 @@ function renderCompositeFrame(timestamp?: number) {
   if (store.playing && speed > 0) {
     player.animationState.update(delta * speed)
     player.animationState.apply(player.skeleton)
-    player.skeleton.updateWorldTransform()
+    player.skeleton.updateWorldTransform(Physics.update)
     applyLayerVisibility(player.skeleton)
     const { time, hasTracks } = currentCompositeTime(player)
     compositeElapsed = hasTracks ? time : compositeElapsed + delta * speed
@@ -1052,7 +1053,7 @@ function renderCompositeFrame(timestamp?: number) {
     }
   } else {
     player.animationState.apply(player.skeleton)
-    player.skeleton.updateWorldTransform()
+    player.skeleton.updateWorldTransform(Physics.update)
     applyLayerVisibility(player.skeleton)
     const { time, hasTracks } = currentCompositeTime(player)
     if (hasTracks) {
@@ -1073,7 +1074,7 @@ function renderCompositeFrame(timestamp?: number) {
     const current = overlay.state.getCurrent(0)
     if (!current || !current.animation) {
       overlay.skeleton.setToSetupPose()
-      overlay.skeleton.updateWorldTransform()
+      overlay.skeleton.updateWorldTransform(Physics.update)
       return
     }
     renderer.drawSkeleton(overlay.skeleton, premultiplied)
@@ -1097,7 +1098,7 @@ function advanceCompositeStates(deltaSeconds: number) {
   const speed = player.speed || store.animationSpeed || 1
   player.animationState.update(deltaSeconds * speed)
   player.animationState.apply(player.skeleton)
-  player.skeleton.updateWorldTransform()
+  player.skeleton.updateWorldTransform(Physics.update)
   const { time, hasTracks } = currentCompositeTime(player)
   compositeElapsed = hasTracks ? time : compositeElapsed + deltaSeconds * speed
   overlayInstances.forEach(overlay => {
@@ -1130,7 +1131,7 @@ function renderCompositeOnce() {
     const current = overlay.state.getCurrent(0)
     if (!current || !current.animation) {
       overlay.skeleton.setToSetupPose()
-      overlay.skeleton.updateWorldTransform()
+      overlay.skeleton.updateWorldTransform(Physics.update)
       return
     }
     renderer.drawSkeleton(overlay.skeleton, premultiplied)
@@ -1456,7 +1457,7 @@ watch(
     if (!player || !player.skeleton || !player.animationState) return
     const skeleton = player.skeleton
     player.animationState.apply(skeleton)
-    skeleton.updateWorldTransform()
+    skeleton.updateWorldTransform(Physics.update)
     const current = store.layerVisibility
     for (const name of Object.keys(current)) {
       const isVisible = current[name] !== false
@@ -1469,7 +1470,7 @@ watch(
     }
     overlayInstances.forEach(overlay => {
       overlay.state.apply(overlay.skeleton)
-      overlay.skeleton.updateWorldTransform()
+      overlay.skeleton.updateWorldTransform(Physics.update)
       applyLayerVisibility(overlay.skeleton, overlay.source)
     })
     if (compositeActive && overlayInstances.length > 0) {
@@ -1608,7 +1609,7 @@ async function load() {
       store.stageEntryToken++
       const skeleton = p.skeleton ?? null
       skeleton?.setToSetupPose()
-      skeleton?.updateWorldTransform()
+      skeleton?.updateWorldTransform(Physics.update)
 
       const names = p.animationState?.data.skeletonData.animations.map((a: Animation) => a.name) || []
       for (const compositeDefinition of getCompositesForCurrent()) {
@@ -1664,7 +1665,7 @@ async function load() {
         if (!skinName || !skeleton) return null
         skeleton.setSkinByName(skinName)
         skeleton.setSlotsToSetupPose()
-        skeleton.updateWorldTransform()
+        skeleton.updateWorldTransform(Physics.update)
         return computeCameraBounds(skeleton)
       }
 
@@ -1762,7 +1763,7 @@ async function load() {
       if (chosenSkin && skeleton) {
         skeleton.setSkinByName(chosenSkin)
         skeleton.setSlotsToSetupPose()
-        skeleton.updateWorldTransform()
+        skeleton.updateWorldTransform(Physics.update)
       }
 
       p.speed = store.animationSpeed
@@ -1819,7 +1820,7 @@ watch(() => store.selectedSkin, skin => {
     player.skeleton?.setSkinByName(skin)
     player.skeleton?.setSlotsToSetupPose()
     player.animationState?.apply(player.skeleton!)
-    player.skeleton!.updateWorldTransform()
+    player.skeleton!.updateWorldTransform(Physics.update)
     if (compositeActive && compositeMapping) {
       void startComposite(player, compositeMapping, compositeElapsed)
     }
@@ -2004,18 +2005,14 @@ function isCharacterHit(clientX: number, clientY: number) {
 
 function getSelectedCharacterAudioConfig() {
   const character = selectedCharacter.value
-  const audioName = character?.audio?.trim()
-  if (!character || !audioName) return null
-
-  const audioCharacterId = character.id
-  if (!/^\d+(?:_c)?$/i.test(audioCharacterId)) return null
+  if (!character) return null
 
   const language = settingsStore.audioLanguage
+  const files = character.audioFiles?.[language]
+  if (!files?.length) return null
   return {
-    key: `${audioCharacterId}/${language}/${audioName}`,
-    urls: [1, 2, 3].map(
-      index => `${getAudioAssetRoot()}/${audioCharacterId}/${language}/${audioName}_${index}.webm`,
-    ),
+    key: `${character.id}/${language}/${files.join('|')}`,
+    urls: files.map(file => `${getAudioAssetRoot()}/${file}`),
   }
 }
 
@@ -2369,7 +2366,7 @@ function seek() {
     entry.trackTime = newTime
     entry.nextTrackLast = newTime
     player.animationState!.apply(player.skeleton)
-    player.skeleton.updateWorldTransform()
+    player.skeleton.updateWorldTransform(Physics.update)
     ;(player as unknown as SpinePlayerInternal).drawFrame(false)
   }
 }
@@ -2574,7 +2571,7 @@ async function exportAnimation(transparent: boolean): Promise<void> {
         setSpineAnimation(p, animationName, { loop: false, forceNoMix: true })
         if (skeleton) {
           state.apply(skeleton)
-          skeleton.updateWorldTransform()
+          skeleton.updateWorldTransform(Physics.update)
         }
         resetComposite()
       }
@@ -2676,7 +2673,7 @@ async function exportAnimation(transparent: boolean): Promise<void> {
       } else {
         p.animationState?.update(stepDuration)
         p.animationState?.apply(p.skeleton!)
-        p.skeleton!.updateWorldTransform()
+        p.skeleton!.updateWorldTransform(Physics.update)
         compositeElapsed = frame * stepDuration
 
         const entry = p.animationState?.getCurrent(getActiveTrackIndexForSelectedAnimation(p.animationState))
@@ -2727,7 +2724,7 @@ async function exportAnimation(transparent: boolean): Promise<void> {
     } else if (animName) {
       setSpineAnimation(p, animName, { loop: true })
       p.animationState?.apply(p.skeleton!)
-      p.skeleton!.updateWorldTransform()
+      p.skeleton!.updateWorldTransform(Physics.update)
     }
 
     if (wasPlaying) {
@@ -2807,7 +2804,7 @@ async function exportAnimationFrames(transparent: boolean): Promise<void> {
         setSpineAnimation(p, animName, { loop: false, forceNoMix: true })
         if (skeleton) {
           state.apply(skeleton)
-          skeleton.updateWorldTransform()
+          skeleton.updateWorldTransform(Physics.update)
         }
         resetComposite()
       }
@@ -2888,7 +2885,7 @@ async function exportAnimationFrames(transparent: boolean): Promise<void> {
       } else {
         p.animationState?.update(stepDuration)
         p.animationState?.apply(p.skeleton!)
-        p.skeleton!.updateWorldTransform()
+        p.skeleton!.updateWorldTransform(Physics.update)
         compositeElapsed = frame * stepDuration
 
         const entry = p.animationState?.getCurrent(getActiveTrackIndexForSelectedAnimation(p.animationState))
@@ -2949,7 +2946,7 @@ async function exportAnimationFrames(transparent: boolean): Promise<void> {
       } else if (animName) {
         setSpineAnimation(p, animName, { loop: true })
         p.animationState?.apply(p.skeleton!)
-        p.skeleton!.updateWorldTransform()
+        p.skeleton!.updateWorldTransform(Physics.update)
         if (wasPlaying) {
           p.play()
         } else {

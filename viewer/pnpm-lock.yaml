@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       '@esotericsoftware/spine-player':
-        specifier: 4.1.55
-        version: 4.1.55
+        specifier: 4.2.121
+        version: 4.2.121
       '@tailwindcss/vite':
         specifier: ^4.1.10
         version: 4.1.10(vite@8.1.2(@types/node@22.15.32)(jiti@2.4.2))
@@ -144,14 +144,14 @@ packages:
     resolution: {integrity: sha512-4SaFZCNfJqvk/kenHpI8xvN42DMaoycy4PzKc5otHxRswww1kAt82OlBuwRVLofCACCTZEcla2Ydxv8scMXaTg==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
 
-  '@esotericsoftware/spine-core@4.1.55':
-    resolution: {integrity: sha512-o7ZnXcaEhFqKjSNn8Tr9CZRPbV0DyvgMSraB9jWWGWdq4S0Jqox+tVhziEfj1+BXwJBKE9qw83NCLaV+Ku0lHA==}
+  '@esotericsoftware/spine-core@4.2.121':
+    resolution: {integrity: sha512-Bl2afem+0eS1tMl/phK1CKVxXrbXLuY2+MuxgvoxLdPG9a4oDTA1niPcJQTCvsbkVz6N6TqOca0wimR5QUGS9A==}
 
-  '@esotericsoftware/spine-player@4.1.55':
-    resolution: {integrity: sha512-koDnoAuGILaDwfxxesrZWqsbjPVeEVzaDWVDa4NMrOTQzVpt4vdFHGlwtxRnkRln+4bGjrEf3NrQm4UxMNN9/w==}
+  '@esotericsoftware/spine-player@4.2.121':
+    resolution: {integrity: sha512-vEiZrPjKCMOk+wTRszPBYopqB6BZMrd875Hypynia9xllan2spKzg0MACPt9Da51ZP5iyPeU9b3qvt95zn7Pyg==}
 
-  '@esotericsoftware/spine-webgl@4.1.55':
-    resolution: {integrity: sha512-491cZdo3FHeWkHNLRYdjBvmmFnUZvqOffR60i5suWRCPHZ6w68n5qPUpVv0scZFCtuXa5g454ZWG1b3qwpANkw==}
+  '@esotericsoftware/spine-webgl@4.2.121':
+    resolution: {integrity: sha512-FKhloGRJMzXSmA4onNxJ2yylA5GyXkRa75M3zSJQQ87WNkhh/cvriCRUpJc6xoQk7Q/3ZnV3JZtabM2WFyxrvQ==}
 
   '@humanfs/core@0.19.1':
     resolution: {integrity: sha512-5DyQ4+1JEUzejeK1JGICcideyfUbGixgS9jNgex5nqkW+cY7WZhxBigmieN5Qnw9ZosSNVC9KQKyb+GUaGyKUA==}
@@ -1576,15 +1576,15 @@ snapshots:
       '@eslint/core': 0.15.0
       levn: 0.4.1
 
-  '@esotericsoftware/spine-core@4.1.55': {}
+  '@esotericsoftware/spine-core@4.2.121': {}
 
-  '@esotericsoftware/spine-player@4.1.55':
+  '@esotericsoftware/spine-player@4.2.121':
     dependencies:
-      '@esotericsoftware/spine-webgl': 4.1.55
+      '@esotericsoftware/spine-webgl': 4.2.121
 
-  '@esotericsoftware/spine-webgl@4.1.55':
+  '@esotericsoftware/spine-webgl@4.2.121':
     dependencies:
-      '@esotericsoftware/spine-core': 4.1.55
+      '@esotericsoftware/spine-core': 4.2.121
 
   '@humanfs/core@0.19.1': {}
 

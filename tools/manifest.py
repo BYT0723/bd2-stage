@@ -32,7 +32,7 @@ def main():
         "files": files,
         "total_bytes": total,
         "missing": [],
-        "upstream": old.get("upstream", "Jelosus2/BD2-L2D-Viewer@main"),
+        "upstream": old.get("upstream", "bd2l2dviewer.jelosus1.dev/standing-previews"),
         "spine_audio_maps": old.get("spine_audio_maps", {"spine": {}, "audio": {}}),
     }
     (ROOT / "tasks" / "manifest.json").write_text(json.dumps(m, indent=1))

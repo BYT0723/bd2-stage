@@ -96,6 +96,9 @@ def test_wallpaper_viewer_core_contracts():
     assert "audio.load()" not in viewer
     assert "normalizeAudioVolume(store.volume)" in viewer
     assert "watch(() => store.volume" in viewer
+    assert "character.audioFiles" in viewer
+    assert "audioName}_${index}.webm" not in viewer
+    assert "scale: char.parseScale" not in viewer
 
     # WebGL canvas/context reuse and perf settings.
     assert "__bd2SpineCanvas" in player

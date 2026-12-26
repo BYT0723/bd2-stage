@@ -11,6 +11,9 @@ type WallpaperPlayer = {
     jsonUrl?: string
     binaryUrl?: string
     atlasUrl?: string
+    skeleton?: string
+    atlas?: string
+    scale?: number
     backgroundImage?: { url?: string }
     downloader?: unknown
   }
