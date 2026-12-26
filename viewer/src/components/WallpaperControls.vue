@@ -23,6 +23,7 @@
 
     <div
       v-if="store.controlsPanelOpen"
+      ref="panelRef"
       class="wc-panel"
       :style="panelStyle"
       role="dialog"
@@ -327,6 +328,7 @@ import {
   defaultBallPosition,
   formatOffsetPercent,
   parseOffsetPercent,
+  positionPanelNearBall,
 } from '@/utils/wallpaperControls'
 
 const store = useCharacterStore()
@@ -390,6 +392,10 @@ const ballPos = reactive<{ x: number; y: number; side: 'left' | 'right' }>({
 const dragging = ref(false)
 const hovered = ref(false)
 const ballRef = ref<HTMLDivElement | null>(null)
+const panelRef = ref<HTMLDivElement | null>(null)
+const panelSize = reactive({ width: 0, height: 0 })
+const panelReady = ref(false)
+let panelObserver: ResizeObserver | null = null
 let dragPointerId: number | null = null
 let dragStart = { pointerX: 0, pointerY: 0, x: 0, y: 0 }
 let dragMoved = false
@@ -409,7 +415,7 @@ function dockDefaultPosition() {
   resetBallPosition()
 }
 
-const ballStyle = computed(() => {
+const ballRect = computed(() => {
   let x = ballPos.x
   let y = ballPos.y
   if (store.ballAutoHide && !dragging.value) {
@@ -420,18 +426,62 @@ const ballStyle = computed(() => {
     x = Math.min(Math.max(ballPos.x, 0), Math.max(0, innerWidth.value - BALL_SIZE))
     y = Math.min(Math.max(ballPos.y, 0), Math.max(0, innerHeight.value - BALL_SIZE))
   }
+  return { x, y }
+})
+
+const ballStyle = computed(() => ({
+  width: `${BALL_SIZE}px`,
+  height: `${BALL_SIZE}px`,
+  transform: `translate3d(${ballRect.value.x}px, ${ballRect.value.y}px, 0)`,
+  transition: dragging.value ? 'none' : 'transform 0.18s ease, opacity 0.2s ease, box-shadow 0.2s ease',
+}))
+
+const panelStyle = computed(() => {
+  const measured = panelSize.width > 0
+  const width = measured
+    ? panelSize.width
+    : Math.min(380, Math.max(304, innerWidth.value * 0.19), Math.max(0, innerWidth.value - 24))
+  const height = measured ? panelSize.height : 0
+  const panelOnRight = store.ballAutoHide && !dragging.value
+    ? ballPos.side === 'left'
+    : ballRect.value.x + BALL_SIZE / 2 < innerWidth.value / 2
+  const pos = positionPanelNearBall(
+    ballRect.value.x,
+    ballRect.value.y,
+    width,
+    height,
+    innerWidth.value,
+    innerHeight.value,
+    panelOnRight,
+  )
   return {
-    width: `${BALL_SIZE}px`,
-    height: `${BALL_SIZE}px`,
-    transform: `translate3d(${x}px, ${y}px, 0)`,
-    transition: dragging.value ? 'none' : 'transform 0.18s ease, opacity 0.2s ease, box-shadow 0.2s ease',
+    left: `${pos.left}px`,
+    top: `${pos.top}px`,
+    visibility: (panelReady.value ? 'visible' : 'hidden') as 'visible' | 'hidden',
+    transition: dragging.value ? 'none' : 'left 0.18s ease, top 0.18s ease',
   }
 })
 
-const panelStyle = computed(() => ({
-  width: 'clamp(288px, 20vw, 380px)',
-  maxHeight: `calc(100dvh - 24px)`,
-}))
+watch(() => store.controlsPanelOpen, (open) => {
+  panelObserver?.disconnect()
+  panelObserver = null
+  panelReady.value = false
+  panelSize.width = 0
+  panelSize.height = 0
+  if (!open) return
+  const el = panelRef.value
+  if (!el) return
+  const measure = () => {
+    panelSize.width = el.offsetWidth
+    panelSize.height = el.offsetHeight
+    panelReady.value = true
+  }
+  measure()
+  if (typeof ResizeObserver !== 'undefined') {
+    panelObserver = new ResizeObserver(measure)
+    panelObserver.observe(el)
+  }
+}, { flush: 'post' })
 
 function togglePanel() {
   if (!dragMoved) store.controlsPanelOpen = !store.controlsPanelOpen
@@ -560,6 +610,14 @@ function onKeyDown(event: KeyboardEvent) {
   if (event.key === 'Escape' && store.controlsPanelOpen) store.controlsPanelOpen = false
 }
 
+function onOutsidePointerDown(event: PointerEvent) {
+  if (!store.controlsPanelOpen) return
+  const target = event.target as Node | null
+  if (!target) return
+  if (panelRef.value?.contains(target) || ballRef.value?.contains(target)) return
+  store.controlsPanelOpen = false
+}
+
 watch(() => store.ballAutoHide, () => {
   if (!store.ballAutoHide) {
     const next = clampBallPosition(ballPos.x, ballPos.y)
@@ -572,10 +630,13 @@ onMounted(() => {
   dockDefaultPosition()
   window.addEventListener('resize', onResize)
   window.addEventListener('keydown', onKeyDown)
+  window.addEventListener('pointerdown', onOutsidePointerDown)
 })
 
 onBeforeUnmount(() => {
+  panelObserver?.disconnect()
   window.removeEventListener('resize', onResize)
   window.removeEventListener('keydown', onKeyDown)
+  window.removeEventListener('pointerdown', onOutsidePointerDown)
 })
 </script>

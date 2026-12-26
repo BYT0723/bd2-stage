@@ -32,6 +32,34 @@ export function defaultBallPosition(width: number, height: number, autoHide: boo
   return { ...clamped, side: 'right' as const }
 }
 
+export function positionPanelNearBall(
+  ballX: number,
+  ballY: number,
+  panelWidth: number,
+  panelHeight: number,
+  viewportWidth: number,
+  viewportHeight: number,
+  preferRight: boolean,
+  gap = 12,
+  margin = 12,
+): { left: number; top: number } {
+  const width = Math.max(0, Math.min(panelWidth, Math.max(0, viewportWidth - margin * 2)))
+  const height = Math.max(0, panelHeight)
+  const right = ballX + BALL_SIZE + gap
+  const left = ballX - gap - width
+  const fits = (x: number) => x >= margin && x + width <= viewportWidth - margin
+  const preferred = preferRight ? right : left
+  const fallback = preferRight ? left : right
+  const rawLeft = fits(preferred) ? preferred : fits(fallback) ? fallback : preferred
+  const maxLeft = Math.max(margin, viewportWidth - width - margin)
+  const maxTop = Math.max(margin, viewportHeight - height - margin)
+  const centeredTop = ballY + BALL_SIZE / 2 - height / 2
+  return {
+    left: Math.min(Math.max(rawLeft, margin), maxLeft),
+    top: Math.min(Math.max(centeredTop, margin), maxTop),
+  }
+}
+
 export function formatOffsetPercent(rawPercent: number): string {
   const value = Math.round((Number(rawPercent) || 0) * 10) / 10
   return Number.isInteger(value) ? String(value) : value.toFixed(1)

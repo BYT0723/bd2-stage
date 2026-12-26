@@ -32,6 +32,27 @@ try {
 
   memory.set(groups.WALLPAPER_GROUPS_KEY, '{broken')
   assert.deepEqual(groups.loadWallpaperGroups(storage), { stage: false, sound: false, panel: false })
+
+  const controls = await server.ssrLoadModule('/src/utils/wallpaperControls.ts')
+  // Ball docked at the right edge: panel opens to its left, vertically centered on the ball.
+  let pos = controls.positionPanelNearBall(1440 - 24, 400, 360, 420, 1440, 900, false)
+  assert.equal(pos.left, 1440 - 24 - 12 - 360)
+  assert.equal(pos.top, 400 + controls.BALL_SIZE / 2 - 420 / 2)
+  // Ball at viewport center: panel center matches ball center.
+  pos = controls.positionPanelNearBall(1440 - 24, (900 - controls.BALL_SIZE) / 2, 360, 420, 1440, 900, false)
+  assert.equal(pos.top + 420 / 2, 900 / 2)
+  // Ball docked at the left edge: panel opens to its right.
+  pos = controls.positionPanelNearBall(-34, 400, 360, 420, 1440, 900, true)
+  assert.equal(pos.left, -34 + controls.BALL_SIZE + 12)
+  // Ball near the bottom: panel vertical position clamps inside the viewport.
+  pos = controls.positionPanelNearBall(1440 - 24, 860, 360, 420, 1440, 900, false)
+  assert.equal(pos.top, 900 - 420 - 12)
+  // Ball near the top: panel does not overlap the top viewport margin.
+  pos = controls.positionPanelNearBall(1440 - 24, 2, 360, 420, 1440, 900, false)
+  assert.equal(pos.top, 12)
+  // Narrow viewport where neither side fits: panel stays inside margins.
+  pos = controls.positionPanelNearBall(100, 200, 360, 420, 500, 600, true)
+  assert.equal(pos.left, 500 - 360 - 12)
   console.log('wallpaper controls PASS')
 } finally {
   await server.close()
@@ -72,6 +93,13 @@ def test_wallpaper_controls_contracts():
     assert 'class="wc-panel"' in panel
     assert "--wc-panel-bg" in panel
     assert "hexToRgba(store.uiPanelBg, store.panelOpacity)" in panel
+    assert 'ref="panelRef"' in panel
+    assert "positionPanelNearBall(" in panel
+    assert "ballRect" in panel
+    assert "onOutsidePointerDown" in panel
+    assert "addEventListener('pointerdown', onOutsidePointerDown)" in panel
+    assert "left:auto!important" not in legacy
+    assert "right:76px!important" not in legacy
     assert "BALL_DOCK_VISIBLE_WIDTH" in panel
     assert "BALL_HOVER_WIDTH" in panel
     assert "store.controlsPanelOpen" in panel
