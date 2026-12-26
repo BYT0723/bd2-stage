@@ -126,6 +126,36 @@ try {
   assert.equal(prefs.normalizeWallpaperColor('bad'), null)
   assert.equal(prefs.isVideoPath('a.WEBM?x=1'), true)
   assert.equal(prefs.isVideoPath('a.jpg'), false)
+  assert.equal(prefs.needsMediaTypeProbe('http://127.0.0.1:9000/_xw/file/0'), true)
+  assert.equal(prefs.needsMediaTypeProbe('https://cdn.example/no-ext'), true)
+  assert.equal(prefs.needsMediaTypeProbe('https://cdn.example/a.webm?x=1'), false)
+  assert.equal(prefs.needsMediaTypeProbe('https://cdn.example/a.jpg'), false)
+  assert.equal(prefs.needsMediaTypeProbe('./backgrounds/a.jpg'), false)
+  assert.equal(prefs.needsMediaTypeProbe(''), false)
+  const originalFetch = globalThis.fetch
+  const fetchCalls = []
+  globalThis.fetch = async (url, init) => {
+    fetchCalls.push([url, init && init.method])
+    if (String(url).endsWith('/video')) return new Response('', { headers: { 'content-type': 'video/webm; charset=utf-8' } })
+    if (String(url).endsWith('/image')) return new Response('', { headers: { 'content-type': 'image/jpeg' } })
+    if (String(url).endsWith('/empty')) return new Response('', { headers: { 'content-type': 'application/octet-stream' } })
+    throw new Error('offline')
+  }
+  try {
+    assert.equal(prefs.cachedMediaKind('http://x/video'), null)
+    assert.equal(await prefs.probeMediaKind('http://x/video'), 'video')
+    assert.deepEqual(fetchCalls[0], ['http://x/video', 'HEAD'])
+    assert.equal(prefs.cachedMediaKind('http://x/video'), 'video')
+    assert.equal(await prefs.probeMediaKind('http://x/video'), 'video')
+    assert.equal(fetchCalls.length, 1)
+    assert.equal(await prefs.probeMediaKind('http://x/image'), 'image')
+    assert.equal(prefs.cachedMediaKind('http://x/image'), 'image')
+    assert.equal(await prefs.probeMediaKind('http://x/empty'), 'unknown')
+    assert.equal(prefs.cachedMediaKind('http://x/empty'), null)
+    assert.equal(await prefs.probeMediaKind('http://x/down'), 'unknown')
+  } finally {
+    globalThis.fetch = originalFetch
+  }
 
   // WE property normalization and defaults.
   const target = { ...defaults }

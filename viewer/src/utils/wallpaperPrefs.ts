@@ -79,6 +79,10 @@ export const WALLPAPER_DEFAULTS: WallpaperPrefs = {
 
 const HEX_COLOR = /^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/
 const VIDEO_PATH = /\.(webm|mp4)(\?.*)?$/i
+const IMAGE_PATH = /\.(avif|bmp|gif|jpe?g|png|svg|webp)(\?.*)?$/i
+const HTTP_URL = /^https?:\/\//i
+export type MediaKind = 'video' | 'image' | 'unknown'
+const mediaKindCache = new Map<string, MediaKind>
 const STORED_KEYS: Array<keyof WallpaperPrefs> = [
   'wallpaperMode', 'roleScale', 'roleOffsetX', 'roleOffsetY', 'backgroundColor',
   'customBackgroundImage', 'customBackgroundVideo', 'customForegroundImage',
@@ -92,6 +96,31 @@ const STORED_KEYS: Array<keyof WallpaperPrefs> = [
 
 export function isVideoPath(value: string | null | undefined): boolean {
   return !!value && VIDEO_PATH.test(value)
+}
+
+export function needsMediaTypeProbe(value: string | null | undefined): boolean {
+  const src = (value || '').trim()
+  return HTTP_URL.test(src) && !VIDEO_PATH.test(src) && !IMAGE_PATH.test(src)
+}
+
+export function cachedMediaKind(value: string): MediaKind | null {
+  return mediaKindCache.get(value) ?? null
+}
+
+export async function probeMediaKind(value: string): Promise<MediaKind> {
+  const cached = mediaKindCache.get(value)
+  if (cached) return cached
+  try {
+    const response = await fetch(value, { method: 'HEAD' })
+    const type = (response.headers.get('content-type') || '').toLowerCase()
+    const kind: MediaKind = type.startsWith('video/')
+      ? 'video'
+      : type.startsWith('image/') ? 'image' : 'unknown'
+    if (kind !== 'unknown') mediaKindCache.set(value, kind)
+    return kind
+  } catch {
+    return 'unknown'
+  }
 }
 
 function finiteNumber(value: unknown): number | null {

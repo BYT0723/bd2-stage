@@ -153,6 +153,17 @@ def test_wallpaper_viewer_core_contracts():
     assert "createForegroundLightStyle" in viewer
     assert "onBackgroundVideoError" in viewer
     assert "onForegroundVideoError" in viewer
+    # Extensionless HTTP media (xwallpaperd alias URLs) must be probed before
+    # rendering as an image; WebKit OOMs when <img> receives video bytes.
+    assert "needsMediaTypeProbe" in viewer and "probeMediaKind" in viewer
+    assert "syncBackgroundSource" in viewer and "syncForegroundSource" in viewer
+    assert "watch(requestedBackgroundVideo" in viewer
+    assert "watch(requestedForegroundVideo" in viewer
+    assert "probedBackgroundVideo" in viewer and "probedForegroundVideo" in viewer
+    assert "probeMediaKind(src)" in viewer
+    prefs_ts = (VIEWER / "src" / "utils" / "wallpaperPrefs.ts").read_text()
+    assert "method: 'HEAD'" in prefs_ts
+    assert "mediaKindCache" in prefs_ts
 
     # Audio pool reuses three elements, preload none, property listeners.
     assert "characterAudioPoolCache" in viewer

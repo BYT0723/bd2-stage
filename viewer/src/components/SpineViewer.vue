@@ -180,6 +180,7 @@ import {
 } from '@/utils/wallpaperLayers'
 import { installWallpaperSpinePlayer } from '@/utils/wallpaperSpinePlayer'
 import { createWallpaperCarousel } from '@/utils/wallpaperCarousel'
+import { cachedMediaKind, needsMediaTypeProbe, probeMediaKind } from '@/utils/wallpaperPrefs'
 import WallpaperPetals from '@/components/WallpaperPetals.vue'
 import WallpaperStageReflection from '@/components/WallpaperStageReflection.vue'
 import cutsceneComposites, {
@@ -257,6 +258,11 @@ const backgroundImageEl = ref<HTMLImageElement | null>(null)
 const overlayCanvas = ref<HTMLCanvasElement | null>(null)
 const failedBackgroundVideo = ref('')
 const failedForegroundVideo = ref('')
+const probedBackgroundVideo = ref('')
+const probedForegroundVideo = ref('')
+const resolvedForegroundImageSrc = ref('')
+let backgroundSourceToken = 0
+let foregroundSourceToken = 0
 
 const progress = ref(0)
 const store = useCharacterStore()
@@ -311,14 +317,16 @@ const backgroundReady = computed(() => backgroundImage.initialized && background
 const hasBackgroundImage = computed(() => backgroundReady.value)
 const activeBackgroundSrc = computed(() => backgroundImageSource(store))
 const rawBackgroundVideo = computed(() => backgroundVideoSource(store))
+const requestedBackgroundVideo = computed(() => rawBackgroundVideo.value || probedBackgroundVideo.value)
 const activeBackgroundVideo = computed(() =>
-  rawBackgroundVideo.value && rawBackgroundVideo.value !== failedBackgroundVideo.value ? rawBackgroundVideo.value : '',
+  requestedBackgroundVideo.value && requestedBackgroundVideo.value !== failedBackgroundVideo.value ? requestedBackgroundVideo.value : '',
 )
 const rawForegroundVideo = computed(() => foregroundVideoSource(store))
+const requestedForegroundVideo = computed(() => rawForegroundVideo.value || probedForegroundVideo.value)
 const activeForegroundVideo = computed(() =>
-  rawForegroundVideo.value && rawForegroundVideo.value !== failedForegroundVideo.value ? rawForegroundVideo.value : '',
+  requestedForegroundVideo.value && requestedForegroundVideo.value !== failedForegroundVideo.value ? requestedForegroundVideo.value : '',
 )
-const foregroundImageSrc = computed(() => foregroundImageSource(store))
+const foregroundImageSrc = computed(() => resolvedForegroundImageSrc.value)
 const hasForegroundLight = computed(() => !!foregroundImageSrc.value || !!activeForegroundVideo.value)
 const backgroundLayerState = computed(() => ({
   customBackgroundImage: store.customBackgroundImage,
@@ -1659,6 +1667,70 @@ function setBackgroundSource(src: string | null) {
   loadBackgroundAsset(src)
   updateCanvasPointerEvents()
 }
+
+function syncBackgroundSource() {
+  const src = activeBackgroundSrc.value
+  const token = ++backgroundSourceToken
+  probedBackgroundVideo.value = ''
+  if (!src) {
+    setBackgroundSource(null)
+    return
+  }
+  if (!needsMediaTypeProbe(src)) {
+    setBackgroundSource(src)
+    return
+  }
+  const cached = cachedMediaKind(src)
+  if (cached === 'video') {
+    setBackgroundSource(null)
+    probedBackgroundVideo.value = src
+    return
+  }
+  if (cached === 'image') {
+    setBackgroundSource(src)
+    return
+  }
+  // Never hand an unverified extensionless URL to <img>; WebKit OOMs decoding video as an image.
+  setBackgroundSource(null)
+  void probeMediaKind(src).then(kind => {
+    if (token !== backgroundSourceToken || activeBackgroundSrc.value !== src) return
+    if (kind === 'video') {
+      probedBackgroundVideo.value = src
+    } else {
+      setBackgroundSource(src)
+    }
+  })
+}
+
+function syncForegroundSource() {
+  const src = foregroundImageSource(store)
+  const token = ++foregroundSourceToken
+  probedForegroundVideo.value = ''
+  resolvedForegroundImageSrc.value = ''
+  if (!src) return
+  if (!needsMediaTypeProbe(src)) {
+    resolvedForegroundImageSrc.value = src
+    return
+  }
+  const cached = cachedMediaKind(src)
+  if (cached === 'video') {
+    probedForegroundVideo.value = src
+    return
+  }
+  if (cached === 'image') {
+    resolvedForegroundImageSrc.value = src
+    return
+  }
+  void probeMediaKind(src).then(kind => {
+    if (token !== foregroundSourceToken || foregroundImageSource(store) !== src) return
+    if (kind === 'video') {
+      probedForegroundVideo.value = src
+    } else {
+      resolvedForegroundImageSrc.value = src
+    }
+  })
+}
+
 function ensureResizeObserver() {
   if (resizeObserver || !viewerWrapper.value) return
   if (typeof ResizeObserver === 'undefined') {
@@ -1900,23 +1972,27 @@ function requestViewerRedraw() {
 watch(inspectMode, requestViewerRedraw)
 
 function onBackgroundVideoError() {
-  failedBackgroundVideo.value = rawBackgroundVideo.value
+  failedBackgroundVideo.value = requestedBackgroundVideo.value
 }
 
 function onForegroundVideoError() {
-  failedForegroundVideo.value = rawForegroundVideo.value
+  failedForegroundVideo.value = requestedForegroundVideo.value
 }
 
-watch(rawBackgroundVideo, () => {
+watch(requestedBackgroundVideo, () => {
   failedBackgroundVideo.value = ''
 })
 
-watch(rawForegroundVideo, () => {
+watch(requestedForegroundVideo, () => {
   failedForegroundVideo.value = ''
 })
 
-watch(activeBackgroundSrc, src => {
-  setBackgroundSource(src)
+watch(activeBackgroundSrc, () => {
+  syncBackgroundSource()
+})
+
+watch(() => foregroundImageSource(store), () => {
+  syncForegroundSource()
 })
 
 watch(editingBackground, value => {
@@ -2821,14 +2897,15 @@ onMounted(() => {
   window.addEventListener('keydown', onKeyDown)
   window.addEventListener('resize', handleWindowResize)
   ensureResizeObserver()
-  if (activeBackgroundSrc.value) {
-    setBackgroundSource(activeBackgroundSrc.value)
-  }
+  syncBackgroundSource()
+  syncForegroundSource()
   preloadSelectedCharacterAudio()
   void load()
 })
 
 onBeforeUnmount(() => {
+  backgroundSourceToken++
+  foregroundSourceToken++
   window.removeEventListener('keydown', onKeyDown)
   window.removeEventListener('resize', handleWindowResize)
   carousel.destroy()
