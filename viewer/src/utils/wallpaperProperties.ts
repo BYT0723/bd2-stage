@@ -6,6 +6,8 @@ import {
   type WallpaperPrefs,
 } from './wallpaperPrefs'
 
+import { normalizeStageThemePreference } from './wallpaperStage'
+
 export type WallpaperPropertyTarget = WallpaperPrefs
 export type WallpaperAudioLanguage = 'JP' | 'KR'
 export type WallpaperSettingsTarget = {
@@ -103,6 +105,13 @@ export function applyWallpaperProperty(
     const fps = normalizeReflectionFps(value)
     if (fps === null) return false
     target.reflectionFps = fps
+    return true
+  }
+
+  if (name === 'stageTheme') {
+    const stageTheme = normalizeStageThemePreference(value)
+    if (stageTheme === null) return false
+    target.stageTheme = stageTheme
     return true
   }
 

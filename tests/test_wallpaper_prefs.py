@@ -42,6 +42,7 @@ try {
   assert.equal(defaults.reflectionFps, 30)
   assert.equal(defaults.selectedCharacterId, '004302')
   assert.equal(defaults.pixiStageEnabled, true)
+  assert.equal(defaults.stageTheme, 'auto')
   for (const key of [
     'bgOpacity', 'shadowScale', 'shadowOffsetX', 'shadowOffsetY', 'foregroundOpacity',
     'backgroundColor', 'customBackgroundImage', 'customBackgroundVideo',
@@ -64,6 +65,7 @@ try {
     petalsEnabled: true,
     pixiStageEnabled: false,
     reflectionFps: 60,
+    stageTheme: 'paper',
   }
   assert.equal(prefs.persistWallpaperPrefs(state, storage), true)
   const loaded = prefs.loadWallpaperPrefs(['004302'], storage)
@@ -78,6 +80,7 @@ try {
   assert.equal(loaded.petalsEnabled, true)
   assert.equal(loaded.pixiStageEnabled, false)
   assert.equal(loaded.reflectionFps, 60)
+  assert.equal(loaded.stageTheme, 'paper')
 
   // Invalid persisted values fall back/clamp to safe defaults.
   memory.set(prefs.WALLPAPER_PREFS_KEY, JSON.stringify({
@@ -91,6 +94,7 @@ try {
     selectedCharacterId: 'missing',
     logoVisible: true,
     pixiStageEnabled: 'bad',
+    stageTheme: 'bogus',
     lifespan: 1,
   }))
   const sanitized = prefs.loadWallpaperPrefs(['004302'], storage)
@@ -103,6 +107,7 @@ try {
   assert.equal(sanitized.selectedCharacterId, '004302')
   assert.equal(sanitized.logoVisible, true)
   assert.equal(sanitized.pixiStageEnabled, true)
+  assert.equal(sanitized.stageTheme, 'auto')
   assert.equal(sanitized.fpsIdle, 30)
   assert.equal('bgOpacity' in sanitized, false)
 
@@ -152,6 +157,7 @@ try {
     hud: 'on',
     petals: true,
     reflectionFps: '60',
+    stageTheme: 'paper',
     unknownKey: 'ignored',
   })
   assert.equal(target.roleScale, 1.2)
@@ -167,6 +173,13 @@ try {
   assert.equal(target.hudVisible, true)
   assert.equal(target.petalsEnabled, true)
   assert.equal(target.reflectionFps, 60)
+  assert.equal(target.stageTheme, 'paper')
+  props.applyWallpaperProperties(target, settings, { stageTheme: { value: 'dark' } })
+  assert.equal(target.stageTheme, 'ink')
+  props.applyWallpaperProperties(target, settings, { stageTheme: '跟随系统' })
+  assert.equal(target.stageTheme, 'auto')
+  props.applyWallpaperProperties(target, settings, { stageTheme: 'bogus' })
+  assert.equal(target.stageTheme, 'auto')
   for (const key of [
     'backgroundColor', 'customBackgroundImage', 'customBackgroundVideo',
     'customForegroundImage', 'customForegroundVideo', 'bgOpacity',
@@ -186,6 +199,7 @@ try {
   assert.equal(store.characters.length, 233)
   assert.ok(store.characters.every(c => !c.id.startsWith('npc-illust_')))
   assert.equal(store.selectedCharacterId, '004302')
+  assert.equal(store.stageTheme, 'auto')
   assert.equal(store.selectedAnimation, 'idle')
   assert.equal(store.selectedSkin, 'default')
   assert.equal(store.characters[0].id, '100101')

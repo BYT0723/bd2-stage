@@ -118,3 +118,10 @@ def test_wallpaper_decoration_contracts():
     assert "stageEntryToken: 0" in store
     assert ".bd2-stage-petals" in css and ".bd2-stage-reflection" in css
     assert "data-bd2-element" in css and "prefers-reduced-motion" in css
+    scoped = '.wallpaper-root[data-stage-theme="paper"]'
+    assert f'{scoped} .bd2-stage-reflection{{opacity:.065;filter:blur(2.6px) saturate(.4)}}' in css
+    assert f'{scoped} .bd2-stage-petals{{' in css
+    assert f'{scoped} .bd2-stage-petals[data-bd2-element="fire"]{{' in css
+    assert f'{scoped} .bd2-stage-petals[data-bd2-element="dark"]{{' in css
+    assert f'{scoped} .bd2-stage-petals .bd2-stage-petal{{box-shadow:0 1px 3px rgba(90,60,30,.18)}}' in css
+    assert "mix-blend-mode:normal" in css[css.index(scoped):]

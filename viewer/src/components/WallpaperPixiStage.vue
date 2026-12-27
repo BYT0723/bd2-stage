@@ -3,17 +3,25 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Application, Container, FillGradient, Graphics } from 'pixi.js'
 import { useReducedMotion } from '@/composables/useReducedMotion'
+import { useResolvedStageTheme } from '@/composables/useStageTheme'
 import { useCharacterStore } from '@/stores/characterStore'
 import {
+  computeScreenPerspective,
   computeStageLayout,
   computeStageParticle,
   normalizeStageElement,
+  resolveStagePalette,
   shouldAnimateStage,
-  STAGE_ELEMENT_THEMES,
+  STAGE_ELEMENT_THEMES_BY_THEME,
+  STAGE_GLOW_PULSE,
   STAGE_MAX_FPS,
+  type StageDepthPalette,
+  type StageScreenPalette,
   type StageElement,
+  type StageGradientStop,
   type StageParticleMotion,
   type StageParticleSeed,
+  type StageTheme,
 } from '@/utils/wallpaperStage'
 
 const props = withDefaults(defineProps<{ enabled?: boolean }>(), { enabled: true })
@@ -25,6 +33,7 @@ const stageMotion = ref<'static' | 'animating'>('static')
 const stageElement = ref<StageElement>('none')
 const reducedMotion = useReducedMotion()
 const store = useCharacterStore()
+const stageTheme = useResolvedStageTheme()
 const layout = ref(computeStageLayout(store))
 
 let activeApp: Application | null = null
@@ -37,6 +46,7 @@ let auraLayer: Graphics | null = null
 let beamLayer: Graphics | null = null
 let horizonLayer: Graphics | null = null
 let poolLayer: Graphics | null = null
+let screenLayer: Graphics | null = null
 let shadowLayer: Graphics | null = null
 let glowLayer: Graphics | null = null
 let dustLayer: Container | null = null
@@ -78,10 +88,494 @@ function radialGradient(stops: { offset: number; color: string }[]) {
   })
 }
 
-function drawParticleShape(node: Graphics, seed: StageParticleSeed, motion: StageParticleMotion) {
-  const theme = STAGE_ELEMENT_THEMES[stageElement.value]
+interface ScreenPanel {
+  tl: [number, number]
+  tr: [number, number]
+  br: [number, number]
+  bl: [number, number]
+}
+
+interface ScreenPanels {
+  left: ScreenPanel
+  center: ScreenPanel
+  right: ScreenPanel
+}
+
+function tracePanel(g: Graphics, panel: ScreenPanel, dx = 0, dy = 0) {
+  return g
+    .moveTo(panel.tl[0] + dx, panel.tl[1] + dy)
+    .lineTo(panel.tr[0] + dx, panel.tr[1] + dy)
+    .lineTo(panel.br[0] + dx, panel.br[1] + dy)
+    .lineTo(panel.bl[0] + dx, panel.bl[1] + dy)
+    .closePath()
+}
+
+function panelPoint(panel: ScreenPanel, u: number, v: number): [number, number] {
+  const topX = panel.tl[0] + (panel.tr[0] - panel.tl[0]) * u
+  const topY = panel.tl[1] + (panel.tr[1] - panel.tl[1]) * u
+  const bottomX = panel.bl[0] + (panel.br[0] - panel.bl[0]) * u
+  const bottomY = panel.bl[1] + (panel.br[1] - panel.bl[1]) * u
+  return [topX + (bottomX - topX) * v, topY + (bottomY - topY) * v]
+}
+
+function panelSize(panel: ScreenPanel): [number, number] {
+  return [
+    (Math.hypot(panel.tr[0] - panel.tl[0], panel.tr[1] - panel.tl[1])
+      + Math.hypot(panel.br[0] - panel.bl[0], panel.br[1] - panel.bl[1])) / 2,
+    (Math.hypot(panel.bl[0] - panel.tl[0], panel.bl[1] - panel.tl[1])
+      + Math.hypot(panel.br[0] - panel.tr[0], panel.br[1] - panel.tr[1])) / 2,
+  ]
+}
+
+function mapLocal(
+  panel: ScreenPanel,
+  u: number,
+  v: number,
+  ox: number,
+  oy: number,
+  panelWidth: number,
+  panelHeight: number,
+): [number, number] {
+  return panelPoint(panel, u + ox / panelWidth, v + oy / panelHeight)
+}
+
+function traceLocalEllipse(
+  g: Graphics,
+  panel: ScreenPanel,
+  u: number,
+  v: number,
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  rotation: number,
+  panelWidth: number,
+  panelHeight: number,
+  segments = 16,
+) {
+  const cos = Math.cos(rotation)
+  const sin = Math.sin(rotation)
+  for (let index = 0; index <= segments; index += 1) {
+    const angle = (index / segments) * Math.PI * 2
+    const ex = Math.cos(angle) * rx
+    const ey = Math.sin(angle) * ry
+    const [x, y] = mapLocal(panel, u, v, cx + ex * cos - ey * sin, cy + ex * sin + ey * cos, panelWidth, panelHeight)
+    if (index === 0) g.moveTo(x, y)
+    else g.lineTo(x, y)
+  }
+  return g.closePath()
+}
+
+function traceLocalPolygon(
+  g: Graphics,
+  panel: ScreenPanel,
+  u: number,
+  v: number,
+  points: Array<[number, number]>,
+  panelWidth: number,
+  panelHeight: number,
+) {
+  points.forEach(([ox, oy], index) => {
+    const [x, y] = mapLocal(panel, u, v, ox, oy, panelWidth, panelHeight)
+    if (index === 0) g.moveTo(x, y)
+    else g.lineTo(x, y)
+  })
+  return g.closePath()
+}
+
+function strokePanelCurve(
+  g: Graphics,
+  panel: ScreenPanel,
+  from: [number, number],
+  control: [number, number],
+  to: [number, number],
+  width: number,
+  color: number,
+  alpha: number,
+) {
+  for (let index = 0; index <= 14; index += 1) {
+    const t = index / 14
+    const inv = 1 - t
+    const u = inv * inv * from[0] + 2 * inv * t * control[0] + t * t * to[0]
+    const v = inv * inv * from[1] + 2 * inv * t * control[1] + t * t * to[1]
+    const [x, y] = panelPoint(panel, u, v)
+    if (index === 0) g.moveTo(x, y)
+    else g.lineTo(x, y)
+  }
+  g.stroke({ width, color, alpha })
+}
+
+function drawLeaf(
+  g: Graphics,
+  panel: ScreenPanel,
+  u: number,
+  v: number,
+  length: number,
+  halfWidth: number,
+  angle: number,
+  color: number,
+  lineColor: number,
+  panelWidth: number,
+  panelHeight: number,
+  px: number,
+  alpha = 0.86,
+) {
+  const cos = Math.cos(angle)
+  const sin = Math.sin(angle)
+  const steps = 8
+  const upper: Array<[number, number]> = []
+  const lower: Array<[number, number]> = []
+  for (let index = 0; index <= steps; index += 1) {
+    const t = index / steps
+    const along = length * t
+    const width = Math.sin(Math.PI * t) * halfWidth
+    upper.push([along * cos - width * sin, along * sin + width * cos])
+    lower.push([along * cos + width * sin, along * sin - width * cos])
+  }
+  const points = [...upper, ...lower.reverse()]
+  traceLocalPolygon(g, panel, u, v, points, panelWidth, panelHeight).fill(rgba(color, alpha))
+  traceLocalPolygon(g, panel, u, v, points, panelWidth, panelHeight)
+    .stroke({ width: Math.max(0.7, px * 0.65), color: lineColor, alpha: 0.5 })
+  const [vx0, vy0] = mapLocal(panel, u, v, 0, 0, panelWidth, panelHeight)
+  const [vx1, vy1] = mapLocal(panel, u, v, cos * length * 0.9, sin * length * 0.9, panelWidth, panelHeight)
+  g.moveTo(vx0, vy0).lineTo(vx1, vy1).stroke({ width: Math.max(0.6, px * 0.5), color: lineColor, alpha: 0.5 })
+}
+
+function drawBlossom(
+  g: Graphics,
+  panel: ScreenPanel,
+  u: number,
+  v: number,
+  size: number,
+  rotation: number,
+  screen: StageScreenPalette,
+  panelWidth: number,
+  panelHeight: number,
+  px: number,
+) {
+  const palette = screen.embroidery
+  for (let petal = 0; petal < 5; petal += 1) {
+    const angle = rotation + (petal / 5) * Math.PI * 2
+    const distance = size * 0.54
+    const cx = Math.cos(angle) * distance
+    const cy = Math.sin(angle) * distance
+    traceLocalEllipse(g, panel, u, v, cx, cy, size * 0.54, size * 0.32, angle, panelWidth, panelHeight)
+      .fill(rgba(palette.petal, 0.96))
+    traceLocalEllipse(g, panel, u, v, cx, cy, size * 0.54, size * 0.32, angle, panelWidth, panelHeight)
+      .stroke({ width: Math.max(0.7, px * 0.6), color: palette.petalShade, alpha: 0.55 })
+    traceLocalEllipse(g, panel, u, v, cx * 0.72, cy * 0.72, size * 0.27, size * 0.1, angle, panelWidth, panelHeight)
+      .fill(rgba(palette.petalShade, 0.22))
+  }
+  traceLocalEllipse(g, panel, u, v, 0, 0, size * 0.17, size * 0.17, 0, panelWidth, panelHeight)
+    .fill(rgba(palette.petalHeart, 0.85))
+  for (let node = 0; node < 5; node += 1) {
+    const angle = rotation + 0.35 + (node / 5) * Math.PI * 2
+    traceLocalEllipse(
+      g, panel, u, v,
+      Math.cos(angle) * size * 0.25, Math.sin(angle) * size * 0.25,
+      size * 0.045, size * 0.045, 0, panelWidth, panelHeight, 10,
+    ).fill(rgba(palette.petalHeart, 0.78))
+  }
+}
+
+function drawBird(
+  g: Graphics,
+  panel: ScreenPanel,
+  u: number,
+  v: number,
+  size: number,
+  screen: StageScreenPalette,
+  panelWidth: number,
+  panelHeight: number,
+  px: number,
+) {
+  const palette = screen.embroidery
+  // Tail feathers, thin legs, rounded body, head and beak: a small perched songbird facing left.
+  traceLocalPolygon(g, panel, u, v, [
+    [size * 0.28, size * 0.04],
+    [size * 1.62, size * 0.92],
+    [size * 1.46, size * 0.62],
+    [size * 0.44, size * 0.26],
+  ], panelWidth, panelHeight).fill(rgba(palette.birdWing, 0.86))
+  traceLocalPolygon(g, panel, u, v, [
+    [size * 0.30, size * 0.24],
+    [size * 1.34, size * 0.98],
+    [size * 1.22, size * 0.70],
+    [size * 0.40, size * 0.38],
+  ], panelWidth, panelHeight).fill(rgba(palette.branch, 0.58))
+
+  for (const legX of [size * 0.02, size * 0.26]) {
+    const [lx0, ly0] = mapLocal(panel, u, v, legX, size * 0.42, panelWidth, panelHeight)
+    const [lx1, ly1] = mapLocal(panel, u, v, legX - size * 0.04, size * 0.82, panelWidth, panelHeight)
+    g.moveTo(lx0, ly0).lineTo(lx1, ly1).stroke({ width: Math.max(0.8, px * 0.85), color: palette.birdBeak, alpha: 0.86 })
+    const [fx0, fx1] = [lx1 - size * 0.1, lx1 + size * 0.1]
+    const [tx0, ty0] = [fx0, ly1 + size * 0.02]
+    const [tx1, ty1] = [fx1, ly1 + size * 0.02]
+    g.moveTo(lx1, ly1).lineTo(tx0, ty0)
+    g.moveTo(lx1, ly1).lineTo(tx1, ty1)
+      .stroke({ width: Math.max(0.8, px * 0.7), color: palette.birdBeak, alpha: 0.72 })
+  }
+
+  traceLocalEllipse(g, panel, u, v, 0, 0, size * 0.95, size * 0.62, -0.22, panelWidth, panelHeight)
+    .fill(rgba(palette.birdBody, 0.96))
+  traceLocalEllipse(g, panel, u, v, 0, 0, size * 0.95, size * 0.62, -0.22, panelWidth, panelHeight)
+    .stroke({ width: Math.max(0.8, px * 0.7), color: palette.branch, alpha: 0.5 })
+  traceLocalEllipse(g, panel, u, v, size * 0.10, size * 0.25, size * 0.60, size * 0.34, -0.18, panelWidth, panelHeight)
+    .fill(rgba(palette.birdBreast, 0.9))
+  traceLocalEllipse(g, panel, u, v, -size * 0.72, -size * 0.48, size * 0.43, size * 0.42, 0, panelWidth, panelHeight)
+    .fill(rgba(palette.birdBody, 0.96))
+  traceLocalPolygon(g, panel, u, v, [
+    [-size * 1.00, -size * 0.54],
+    [-size * 1.42, -size * 0.42],
+    [-size * 1.00, -size * 0.30],
+  ], panelWidth, panelHeight).fill(rgba(palette.birdBeak, 0.95))
+  traceLocalEllipse(g, panel, u, v, -size * 0.82, -size * 0.56, size * 0.085, size * 0.085, 0, panelWidth, panelHeight, 10)
+    .fill(rgba(0x2e2118, 0.9))
+  traceLocalEllipse(g, panel, u, v, -size * 0.85, -size * 0.59, size * 0.027, size * 0.027, 0, panelWidth, panelHeight, 8)
+    .fill(rgba(0xffffff, 0.82))
+  traceLocalEllipse(g, panel, u, v, size * 0.10, -size * 0.04, size * 0.62, size * 0.34, -0.28, panelWidth, panelHeight)
+    .fill(rgba(palette.birdWing, 0.86))
+  traceLocalEllipse(g, panel, u, v, size * 0.10, -size * 0.04, size * 0.62, size * 0.34, -0.28, panelWidth, panelHeight)
+    .stroke({ width: Math.max(0.7, px * 0.6), color: palette.branch, alpha: 0.45 })
+  for (const step of [0, 1]) {
+    const [fx0, fy0] = mapLocal(panel, u, v, size * (0.04 + step * 0.26), -size * 0.14, panelWidth, panelHeight)
+    const [fx1, fy1] = mapLocal(panel, u, v, size * (0.34 + step * 0.26), size * (0.06 + step * 0.06), panelWidth, panelHeight)
+    g.moveTo(fx0, fy0).lineTo(fx1, fy1).stroke({ width: Math.max(0.6, px * 0.55), color: palette.birdBody, alpha: 0.55 })
+  }
+}
+
+function drawSuzhouEmbroidery(g: Graphics, panels: ScreenPanels, screen: StageScreenPalette, height: number) {
+  const embroidery = screen.embroidery
+  const px = Math.max(0.75, height / 720)
+  const bloom = height * 0.023
+  const bird = height * 0.026
+  const left = panels.left
+  const center = panels.center
+  const right = panels.right
+  const [leftW, leftH] = panelSize(left)
+  const [centerW, centerH] = panelSize(center)
+  const [rightW, rightH] = panelSize(right)
+
+  // Left leaf: a magnolia branch reaching upward across the lit panel.
+  strokePanelCurve(g, left, [0.14, 0.84], [0.24, 0.60], [0.50, 0.48], 3.4 * px, embroidery.branch, 0.82)
+  strokePanelCurve(g, left, [0.50, 0.48], [0.66, 0.41], [0.84, 0.19], 2.5 * px, embroidery.branch, 0.82)
+  strokePanelCurve(g, left, [0.50, 0.48], [0.32, 0.44], [0.12, 0.36], 1.6 * px, embroidery.branchLight, 0.72)
+  strokePanelCurve(g, left, [0.66, 0.41], [0.74, 0.34], [0.80, 0.25], 1.3 * px, embroidery.branchLight, 0.68)
+  drawLeaf(g, left, 0.25, 0.69, 24 * px, 7 * px, -1.05, embroidery.leaf, embroidery.leafDark, leftW, leftH, px)
+  drawLeaf(g, left, 0.43, 0.52, 21 * px, 6 * px, 0.55, embroidery.leafDark, embroidery.leafDark, leftW, leftH, px, 0.78)
+  drawLeaf(g, left, 0.61, 0.42, 20 * px, 6 * px, -0.45, embroidery.leaf, embroidery.leafDark, leftW, leftH, px, 0.82)
+  drawLeaf(g, left, 0.72, 0.29, 17 * px, 5 * px, 0.42, embroidery.leaf, embroidery.leafDark, leftW, leftH, px, 0.78)
+  drawLeaf(g, left, 0.21, 0.40, 17 * px, 5 * px, -2.78, embroidery.leafDark, embroidery.leafDark, leftW, leftH, px, 0.76)
+  drawBlossom(g, left, 0.37, 0.56, bloom, 0.35, screen, leftW, leftH, px)
+  drawBlossom(g, left, 0.56, 0.40, bloom * 0.94, -0.4, screen, leftW, leftH, px)
+  drawBlossom(g, left, 0.81, 0.22, bloom * 0.66, 0.7, screen, leftW, leftH, px)
+
+  // Center panel stays mostly quiet; just one twig continuing over the left hinge.
+  strokePanelCurve(g, center, [0.02, 0.32], [0.10, 0.21], [0.26, 0.12], 2.0 * px, embroidery.branch, 0.72)
+  drawLeaf(g, center, 0.11, 0.22, 20 * px, 6 * px, -0.85, embroidery.leaf, embroidery.leafDark, centerW, centerH, px, 0.8)
+  drawBlossom(g, center, 0.26, 0.12, bloom * 0.62, 0.15, screen, centerW, centerH, px)
+
+  // Right leaf: a blossom branch with a small songbird perched facing the figure.
+  strokePanelCurve(g, right, [0.94, 0.78], [0.80, 0.62], [0.62, 0.52], 3.2 * px, embroidery.branch, 0.82)
+  strokePanelCurve(g, right, [0.62, 0.52], [0.54, 0.48], [0.40, 0.46], 2.3 * px, embroidery.branch, 0.82)
+  strokePanelCurve(g, right, [0.40, 0.46], [0.30, 0.38], [0.20, 0.25], 1.5 * px, embroidery.branchLight, 0.74)
+  strokePanelCurve(g, right, [0.64, 0.52], [0.75, 0.46], [0.86, 0.38], 1.6 * px, embroidery.branch, 0.72)
+  drawLeaf(g, right, 0.83, 0.65, 21 * px, 6 * px, -0.78, embroidery.leaf, embroidery.leafDark, rightW, rightH, px, 0.8)
+  drawLeaf(g, right, 0.50, 0.47, 19 * px, 5.5 * px, 2.45, embroidery.leafDark, embroidery.leafDark, rightW, rightH, px, 0.76)
+  drawLeaf(g, right, 0.29, 0.34, 17 * px, 5 * px, -2.3, embroidery.leaf, embroidery.leafDark, rightW, rightH, px, 0.8)
+  drawLeaf(g, right, 0.80, 0.43, 17 * px, 5 * px, 0.62, embroidery.leafDark, embroidery.leafDark, rightW, rightH, px, 0.76)
+  drawBlossom(g, right, 0.25, 0.30, bloom * 0.82, -0.25, screen, rightW, rightH, px)
+  drawBlossom(g, right, 0.83, 0.40, bloom * 0.72, 0.5, screen, rightW, rightH, px)
+  drawBird(g, right, 0.54, 0.44, bird, screen, rightW, rightH, px)
+}
+
+function drawPaperScreen(
+  g: Graphics,
+  width: number,
+  height: number,
+  anchorX: number,
+  anchorY: number,
+  screen: StageScreenPalette,
+) {
+  const geometry = computeScreenPerspective(width, height, anchorX, anchorY, screen)
+  const panels: ScreenPanels = geometry.panels
+  const scale = geometry.centerScale
+  const panelList = [panels.left, panels.center, panels.right]
+  const silkList = [screen.silk.left, screen.silk.center, screen.silk.right]
+  const minX = Math.min(panels.left.tl[0], panels.right.tl[0])
+  const maxX = Math.max(panels.left.tr[0], panels.right.tr[0])
+  const apparentWidth = maxX - minX
+  const centerX = (minX + maxX) / 2
+
+  // Layered umber shadows on the wall, falling right and down away from the upper-left sun.
+  const shadowDx = width * screen.shadowOffsetX * scale
+  const shadowDy = height * screen.shadowOffsetY * scale
+  for (let layer = 2; layer >= 0; layer -= 1) {
+    const spread = 1 + layer * 0.42
+    for (const panel of panelList) {
+      tracePanel(g, panel, shadowDx * spread, shadowDy * spread).fill(rgba(screen.shadowColor, screen.shadowAlphas[layer]))
+    }
+  }
+  g.ellipse(centerX + apparentWidth * 0.04, geometry.floorY, apparentWidth * 0.52, height * 0.014 * scale).fill(radialGradient([
+    { offset: 0, color: rgba(screen.shadowColor, 0.1) },
+    { offset: 0.55, color: rgba(screen.shadowColor, 0.04) },
+    { offset: 1, color: rgba(screen.shadowColor, 0) },
+  ]))
+
+  // Four small walnut feet rest on the floor plane beneath the folded panels.
+  for (const foot of geometry.feet) {
+    tracePanel(g, foot).fill(rgba(screen.footColor, 0.96))
+    g.moveTo(foot.tl[0], foot.tl[1]).lineTo(foot.bl[0], foot.bl[1])
+      .stroke({ width: Math.max(0.75, height * 0.0015 * scale), color: screen.frameLight, alpha: 0.4 })
+  }
+
+  for (let index = 0; index < panelList.length; index += 1) {
+    const panel = panelList[index]
+    const silk = silkList[index]
+    if (!panel || !silk) continue
+    tracePanel(g, panel).fill(new FillGradient({
+      type: 'linear',
+      start: { x: 0.5, y: 0 },
+      end: { x: 0.5, y: 1 },
+      colorStops: [
+        { offset: 0, color: rgba(silk[0], 1) },
+        { offset: 1, color: rgba(silk[1], 1) },
+      ],
+      textureSpace: 'local',
+    }))
+    tracePanel(g, panel).fill(new FillGradient({
+      type: 'linear',
+      start: { x: 0, y: 0.1 },
+      end: { x: 1, y: 0.9 },
+      colorStops: [
+        { offset: 0, color: rgba(0xffffff, index === 2 ? screen.silk.sheen * 0.4 : screen.silk.sheen) },
+        { offset: 0.45, color: rgba(0xffffff, 0) },
+        { offset: 0.72, color: rgba(screen.frameDark, 0) },
+        { offset: 1, color: rgba(screen.frameDark, screen.silk.shade) },
+      ],
+      textureSpace: 'local',
+    }))
+  }
+
+  drawSuzhouEmbroidery(g, panels, screen, height * scale)
+
+  const framePx = Math.max(1.5, height * screen.frameWidth * scale)
+  for (const panel of panelList) {
+    const [panelWidth, panelHeight] = panelSize(panel)
+    tracePanel(g, panel).stroke({ width: framePx, color: screen.frameColor, alpha: 1 })
+    g.moveTo(panel.tl[0], panel.tl[1]).lineTo(panel.tr[0], panel.tr[1])
+      .stroke({ width: Math.max(1, framePx * 0.22), color: screen.frameLight, alpha: 0.55 })
+    g.moveTo(panel.tl[0], panel.tl[1]).lineTo(panel.bl[0], panel.bl[1])
+      .stroke({ width: Math.max(1, framePx * 0.2), color: screen.frameLight, alpha: 0.34 })
+    g.moveTo(panel.tr[0], panel.tr[1]).lineTo(panel.br[0], panel.br[1])
+      .stroke({ width: Math.max(1, framePx * 0.24), color: screen.frameDark, alpha: 0.55 })
+    g.moveTo(panel.bl[0], panel.bl[1]).lineTo(panel.br[0], panel.br[1])
+      .stroke({ width: Math.max(1, framePx * 0.24), color: screen.frameDark, alpha: 0.55 })
+    const insetU = Math.min(0.08, (framePx * 0.95) / panelWidth)
+    const insetV = Math.min(0.08, (framePx * 0.95) / panelHeight)
+    const trim = [
+      panelPoint(panel, insetU, insetV),
+      panelPoint(panel, 1 - insetU, insetV),
+      panelPoint(panel, 1 - insetU, 1 - insetV),
+      panelPoint(panel, insetU, 1 - insetV),
+    ]
+    g.moveTo(trim[0]?.[0] ?? 0, trim[0]?.[1] ?? 0)
+      .lineTo(trim[1]?.[0] ?? 0, trim[1]?.[1] ?? 0)
+      .lineTo(trim[2]?.[0] ?? 0, trim[2]?.[1] ?? 0)
+      .lineTo(trim[3]?.[0] ?? 0, trim[3]?.[1] ?? 0)
+      .closePath()
+      .stroke({ width: Math.max(1, framePx * 0.24), color: screen.frameLight, alpha: 0.62 })
+  }
+
+  // Brass hinge plates where the three panels meet.
+  const hingeWidth = Math.max(2, framePx * 0.5)
+  const hingeHeight = framePx * 2.4
+  const hinges: Array<[[number, number], [number, number]]> = [
+    [panels.center.tl, panels.center.bl],
+    [panels.center.tr, panels.center.br],
+  ]
+  for (const [hingeTop, hingeBottom] of hinges) {
+    const hingeX = hingeTop[0]
+    g.moveTo(hingeX, hingeTop[1]).lineTo(hingeX, hingeBottom[1])
+      .stroke({ width: Math.max(1, framePx * 0.18), color: screen.hingeColor, alpha: 0.5 })
+    for (const fraction of [0.14, 0.5, 0.86]) {
+      const plateY = hingeTop[1] + (hingeBottom[1] - hingeTop[1]) * fraction
+      g.rect(hingeX - hingeWidth / 2, plateY - hingeHeight / 2, hingeWidth, hingeHeight)
+        .fill(rgba(screen.hingeColor, 0.78))
+      g.moveTo(hingeX - hingeWidth / 2, plateY - hingeHeight / 2)
+        .lineTo(hingeX - hingeWidth / 2, plateY + hingeHeight / 2)
+        .stroke({ width: Math.max(0.7, framePx * 0.1), color: screen.frameLight, alpha: 0.6 })
+    }
+  }
+}
+
+function drawSunlight(g: Graphics, width: number, height: number, depth: StageDepthPalette) {
+  const sun = depth.sunlight
+  const bottomY = height * 0.96
+  const shift = sun.slope * width * (bottomY / height)
+  for (const shaft of sun.shafts) {
+    const left = shaft.topX * width
+    const right = (shaft.topX + shaft.width) * width
+    g.moveTo(left, 0)
+      .lineTo(right, 0)
+      .lineTo(right + shift, bottomY)
+      .lineTo(left + shift, bottomY)
+      .closePath()
+      .fill(new FillGradient({
+        type: 'linear',
+        start: { x: 0.5, y: 0 },
+        end: { x: 0.5, y: 1 },
+        colorStops: [
+          { offset: 0, color: rgba(sun.color, sun.alphas[0] * shaft.alpha) },
+          { offset: 0.6, color: rgba(sun.color, sun.alphas[1] * shaft.alpha) },
+          { offset: 1, color: rgba(sun.color, sun.alphas[2] * shaft.alpha) },
+        ],
+        textureSpace: 'local',
+      }))
+  }
+}
+
+
+function drawParticleShape(node: Graphics, seed: StageParticleSeed, motion: StageParticleMotion, mode: StageTheme) {
+  const theme = STAGE_ELEMENT_THEMES_BY_THEME[mode][stageElement.value]
   node.clear()
   node.rotation = seed.angle
+  if (mode === 'paper') {
+    // Paper theme: pigment specks with a small cream highlight instead of additive glow.
+    switch (motion) {
+      case 'leaf':
+        node.ellipse(seed.radius * 0.25, seed.radius * 0.35, seed.radius * 2.3, seed.radius * 0.9).fill(rgba(0x5a3c1e, 0.14))
+        node.ellipse(0, 0, seed.radius * 2.3, seed.radius * 0.9).fill(rgba(theme.accent, 0.18))
+        node.ellipse(0, 0, seed.radius * 1.5, seed.radius * 0.5).fill(rgba(theme.particle, 0.82))
+        break
+      case 'smoke':
+        node.circle(0, 0, seed.radius * 2.4).fill(rgba(theme.accent, 0.07))
+        node.circle(0, 0, seed.radius * 1.3).fill(rgba(theme.particle, 0.24))
+        break
+      case 'drift':
+        node.circle(0, 0, seed.radius * 2.1).fill(rgba(theme.accent, 0.16))
+        node.circle(0, 0, seed.radius * 0.65).fill(rgba(theme.particle, 0.78))
+        node.circle(-seed.radius * 0.18, -seed.radius * 0.18, seed.radius * 0.28).fill(rgba(theme.highlight, 0.85))
+        break
+      case 'ember':
+        node.circle(0, 0, seed.radius * 2.1).fill(rgba(theme.accent, 0.18))
+        node.circle(0, 0, seed.radius * 0.8).fill(rgba(theme.particle, 0.85))
+        node.circle(0, 0, seed.radius * 0.32).fill(rgba(theme.highlight, 0.78))
+        break
+      case 'motes':
+        node.circle(0, 0, seed.radius * 2.6).fill(rgba(theme.accent, 0.16))
+        node.circle(0, 0, seed.radius * 0.85).fill(rgba(theme.particle, 0.82))
+        node.circle(0, 0, seed.radius * 0.34).fill(rgba(theme.highlight, 0.82))
+        break
+      case 'dust':
+      default:
+        node.circle(0, 0, seed.radius * 2.2).fill(rgba(theme.accent, 0.16))
+        node.circle(0, 0, seed.radius * 0.75).fill(rgba(theme.particle, 0.78))
+        node.circle(0, 0, seed.radius * 0.3).fill(rgba(theme.highlight, 0.8))
+        break
+    }
+    return
+  }
   switch (motion) {
     case 'leaf':
       node.ellipse(0, 0, seed.radius * 2.3, seed.radius * 0.9).fill(rgba(theme.particle, 0.28))
@@ -112,10 +606,10 @@ function drawParticleShape(node: Graphics, seed: StageParticleSeed, motion: Stag
 }
 
 function styleParticles() {
-  const motion = STAGE_ELEMENT_THEMES[stageElement.value].motion
+  const motion = STAGE_ELEMENT_THEMES_BY_THEME[stageTheme.value][stageElement.value].motion
   dustNodes.forEach((node, index) => {
     const seed = dustSeeds[index]
-    if (seed) drawParticleShape(node, seed, motion)
+    if (seed) drawParticleShape(node, seed, motion, stageTheme.value)
   })
 }
 
@@ -128,6 +622,7 @@ function drawScene() {
     !beamLayer ||
     !horizonLayer ||
     !poolLayer ||
+    !screenLayer ||
     !shadowLayer ||
     !glowLayer
   ) return
@@ -135,8 +630,7 @@ function drawScene() {
   const height = app.screen.height
   if (!width || !height) return
 
-  const theme = STAGE_ELEMENT_THEMES[stageElement.value]
-  const gold = 0xd9b26a
+  const palette = resolveStagePalette(stageTheme.value, stageElement.value)
   const { anchor, pool } = layout.value
   const anchorX = anchor.x * width
   const anchorY = anchor.y * height
@@ -146,41 +640,55 @@ function drawScene() {
     type: 'linear',
     start: { x: 0.5, y: 0 },
     end: { x: 0.5, y: 1 },
-    colorStops: [
-      { offset: 0, color: '#09080d' },
-      { offset: 0.52, color: '#141017' },
-      { offset: 1, color: '#07070b' },
-    ],
+    colorStops: palette.background,
     textureSpace: 'local',
   }))
+  if (palette.vignette) {
+    backgroundLayer.rect(0, 0, width, height).fill(radialGradient([
+      { offset: 0, color: rgba(palette.vignette.color, 0) },
+      { offset: 0.6, color: rgba(palette.vignette.color, 0) },
+      { offset: 1, color: rgba(palette.vignette.color, palette.vignette.alpha) },
+    ]))
+  }
 
   auraLayer.clear()
+  if (palette.separation) {
+    auraLayer.ellipse(anchorX, height * 0.44, width * 0.48, height * 0.55).fill(radialGradient([
+      { offset: 0, color: rgba(palette.separation.color, palette.separation.alphas[0]) },
+      { offset: 0.5, color: rgba(palette.separation.color, palette.separation.alphas[1]) },
+      { offset: 1, color: rgba(palette.separation.color, palette.separation.alphas[2]) },
+    ]))
+  }
   auraLayer.ellipse(anchorX, height * 0.44, width * 0.48, height * 0.55).fill(radialGradient([
-    { offset: 0, color: rgba(theme.accent, 0.2) },
-    { offset: 0.45, color: rgba(theme.accent, 0.08) },
-    { offset: 1, color: rgba(theme.accent, 0) },
+    { offset: 0, color: rgba(palette.aura.color, palette.aura.alphas[0]) },
+    { offset: 0.45, color: rgba(palette.aura.color, palette.aura.alphas[1]) },
+    { offset: 1, color: rgba(palette.aura.color, palette.aura.alphas[2]) },
   ]))
 
-  const beamTopHalf = width * 0.075
-  const beamBottomHalf = pool.width * width * 0.36
   beamLayer.clear()
-  beamLayer
-    .moveTo(anchorX - beamTopHalf, 0)
-    .lineTo(anchorX + beamTopHalf, 0)
-    .lineTo(anchorX + beamBottomHalf, anchorY)
-    .lineTo(anchorX - beamBottomHalf, anchorY)
-    .closePath()
-    .fill(new FillGradient({
-      type: 'linear',
-      start: { x: 0.5, y: 0 },
-      end: { x: 0.5, y: 1 },
-      colorStops: [
-        { offset: 0, color: rgba(theme.light, 0.16) },
-        { offset: 0.6, color: rgba(theme.light, 0.05) },
-        { offset: 1, color: rgba(theme.light, 0) },
-      ],
-      textureSpace: 'local',
-    }))
+  if (palette.depth) {
+    drawSunlight(beamLayer, width, height, palette.depth)
+  } else {
+    const beamTopHalf = width * 0.075
+    const beamBottomHalf = pool.width * width * 0.36
+    beamLayer
+      .moveTo(anchorX - beamTopHalf, 0)
+      .lineTo(anchorX + beamTopHalf, 0)
+      .lineTo(anchorX + beamBottomHalf, anchorY)
+      .lineTo(anchorX - beamBottomHalf, anchorY)
+      .closePath()
+      .fill(new FillGradient({
+        type: 'linear',
+        start: { x: 0.5, y: 0 },
+        end: { x: 0.5, y: 1 },
+        colorStops: [
+          { offset: 0, color: rgba(palette.beam.color, palette.beam.alphas[0]) },
+          { offset: 0.6, color: rgba(palette.beam.color, palette.beam.alphas[1]) },
+          { offset: 1, color: rgba(palette.beam.color, palette.beam.alphas[2]) },
+        ],
+        textureSpace: 'local',
+      }))
+  }
 
   horizonLayer.clear()
   horizonLayer
@@ -194,9 +702,9 @@ function drawScene() {
       start: { x: 0.5, y: 0 },
       end: { x: 0.5, y: 1 },
       colorStops: [
-        { offset: 0, color: rgba(theme.accent, 0.07) },
-        { offset: 0.55, color: rgba(theme.accent, 0.02) },
-        { offset: 1, color: rgba(theme.accent, 0) },
+        { offset: 0, color: rgba(palette.floor.color, palette.floor.alphas[0]) },
+        { offset: 0.55, color: rgba(palette.floor.color, palette.floor.alphas[1]) },
+        { offset: 1, color: rgba(palette.floor.color, palette.floor.alphas[2]) },
       ],
       textureSpace: 'local',
     }))
@@ -204,40 +712,42 @@ function drawScene() {
     type: 'linear',
     start: { x: 0, y: 0.5 },
     end: { x: 1, y: 0.5 },
-    colorStops: [
-      { offset: 0, color: rgba(gold, 0) },
-      { offset: 0.32, color: rgba(gold, 0.18) },
-      { offset: 0.52, color: rgba(theme.light, 0.34) },
-      { offset: 0.68, color: rgba(gold, 0.18) },
-      { offset: 1, color: rgba(gold, 0) },
-    ],
+    colorStops: palette.rule.map(stop => ({ offset: stop.offset, color: rgba(stop.color, stop.alpha) })),
     textureSpace: 'local',
   }))
   horizonLayer
     .ellipse(pool.cx * width, pool.cy * height, pool.width * width * 0.66, pool.height * height * 0.9)
-    .stroke({ width: 1.2, color: gold, alpha: 0.22 })
+    .stroke({ width: 1.2, color: palette.poolStroke.color, alpha: palette.poolStroke.alpha })
 
   poolLayer.clear()
-  poolLayer.ellipse(pool.cx * width, pool.cy * height, pool.width * width * 0.68, pool.height * height * 0.82).fill(radialGradient([
-    { offset: 0, color: rgba(theme.light, 0.34) },
-    { offset: 0.42, color: rgba(theme.accent, 0.18) },
-    { offset: 0.78, color: rgba(theme.accent, 0.06) },
-    { offset: 1, color: rgba(theme.accent, 0) },
-  ]))
+  poolLayer.ellipse(pool.cx * width, pool.cy * height, pool.width * width * 0.68, pool.height * height * 0.82).fill(
+    radialGradient(palette.pool.map(stop => ({ offset: stop.offset, color: rgba(stop.color, stop.alpha) }))),
+  )
+
+  // Screen sits in front of the floor wash and horizon rule so floor lines never cross its frame.
+  screenLayer.clear()
+  if (palette.depth) {
+    drawPaperScreen(screenLayer, width, height, anchorX, anchorY, palette.depth.screen)
+  }
 
   shadowLayer.clear()
-  shadowLayer.ellipse(anchorX, anchorY, pool.width * width * 0.26, pool.height * height * 0.5).fill(radialGradient([
-    { offset: 0, color: 'rgba(0,0,0,0.72)' },
-    { offset: 0.55, color: 'rgba(0,0,0,0.32)' },
-    { offset: 1, color: 'rgba(0,0,0,0)' },
+  shadowLayer.ellipse(
+    anchorX,
+    anchorY,
+    pool.width * width * 0.26 * palette.shadow.widthScale,
+    pool.height * height * 0.5 * palette.shadow.heightScale,
+  ).fill(radialGradient([
+    { offset: 0, color: rgba(palette.shadow.color, palette.shadow.alphas[0]) },
+    { offset: 0.55, color: rgba(palette.shadow.color, palette.shadow.alphas[1]) },
+    { offset: 1, color: rgba(palette.shadow.color, palette.shadow.alphas[2]) },
   ]))
 
   glowLayer.clear()
   glowLayer.position.set(anchorX, height * 0.46)
   glowLayer.ellipse(0, 0, width * 0.26, height * 0.36).fill(radialGradient([
-    { offset: 0, color: rgba(theme.light, 0.26) },
-    { offset: 0.42, color: rgba(theme.accent, 0.12) },
-    { offset: 1, color: rgba(theme.accent, 0) },
+    { offset: 0, color: rgba(palette.glow.lightColor, palette.glow.lightAlpha) },
+    { offset: 0.42, color: rgba(palette.glow.accentColor, palette.glow.accentAlpha) },
+    { offset: 1, color: rgba(palette.glow.accentColor, 0) },
   ]))
 
   updateScene(0, false)
@@ -248,11 +758,12 @@ function updateScene(deltaMs: number, advanceTime = true) {
   if (!app) return
   if (advanceTime) stageTime += deltaMs * 0.001
 
-  const theme = STAGE_ELEMENT_THEMES[stageElement.value]
+  const theme = STAGE_ELEMENT_THEMES_BY_THEME[stageTheme.value][stageElement.value]
   const pulse = 0.5 + 0.5 * Math.sin(stageTime * 0.65)
+  const glowPulse = STAGE_GLOW_PULSE[stageTheme.value]
   if (glowLayer) {
-    glowLayer.alpha = 0.55 + pulse * 0.28
-    glowLayer.scale.set(0.97 + pulse * 0.045)
+    glowLayer.alpha = glowPulse.alphaBase + pulse * glowPulse.alphaAmp
+    glowLayer.scale.set(glowPulse.scaleBase + pulse * glowPulse.scaleAmp)
   }
 
   const width = app.screen.width
@@ -275,13 +786,14 @@ function buildScene(app: Application) {
   beamLayer = new Graphics()
   horizonLayer = new Graphics()
   poolLayer = new Graphics()
+  screenLayer = new Graphics()
   shadowLayer = new Graphics()
   glowLayer = new Graphics()
   dustLayer = new Container()
   dustNodes = dustSeeds.map(() => new Graphics())
   styleParticles()
   dustNodes.forEach(node => dustLayer?.addChild(node))
-  app.stage.addChild(backgroundLayer, auraLayer, beamLayer, horizonLayer, poolLayer, shadowLayer, glowLayer, dustLayer)
+  app.stage.addChild(backgroundLayer, auraLayer, beamLayer, horizonLayer, poolLayer, screenLayer, shadowLayer, glowLayer, dustLayer)
   drawScene()
 }
 
@@ -319,6 +831,11 @@ function handleResize() {
 
 watch(reducedMotion, () => applyMotionMode())
 watch(() => props.enabled, () => applyMotionMode())
+
+watch(stageTheme, () => {
+  styleParticles()
+  redrawScene()
+})
 
 watch(
   () => store.characters.find(character => character.id === store.selectedCharacterId)?.elem,
@@ -402,6 +919,7 @@ onBeforeUnmount(() => {
   beamLayer = null
   horizonLayer = null
   poolLayer = null
+  screenLayer = null
   shadowLayer = null
   glowLayer = null
   dustLayer = null
@@ -428,6 +946,7 @@ onBeforeUnmount(() => {
     :data-stage-motion="stageMotion"
     :data-stage-enabled="props.enabled"
     :data-stage-element="stageElement"
+    :data-stage-theme="stageTheme"
   >
     <canvas ref="canvas" class="bd2-pixi-stage__canvas" aria-hidden="true"></canvas>
   </div>
@@ -446,7 +965,18 @@ onBeforeUnmount(() => {
 .bd2-pixi-stage--off .bd2-pixi-stage__canvas {
   display: none;
 }
+.bd2-pixi-stage[data-stage-theme="paper"] {
+  background:
+    radial-gradient(ellipse 52% 40% at 50% 44%, rgba(255, 249, 234, 0.5), transparent 70%),
+    linear-gradient(180deg, rgba(110, 80, 45, 0.06) 0%, transparent 28%, transparent 95%, rgba(110, 80, 45, 0.06) 100%),
+    linear-gradient(180deg, #F7F1E6 0%, #EFE4D0 52%, #E2D1B6 100%);
+}
+.bd2-pixi-stage--off[data-stage-theme="paper"] {
+  background: linear-gradient(180deg, #F2EBDD 0%, #E8DDC8 55%, #DDCEB4 100%);
+}
 .bd2-pixi-stage__canvas {
+  position: relative;
+  z-index: 1;
   display: block;
   width: 100%;
   height: 100%;

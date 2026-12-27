@@ -84,6 +84,8 @@ def test_wallpaper_controls_contracts():
     assert 'class="wallpaper-root fixed inset-0 overflow-hidden pointer-events-none"' in app
     assert "<WallpaperControls" in app
     assert 'data-bd2-element' in app
+    assert 'useResolvedStageTheme' in app
+    assert 'data-stage-theme' in app
     assert "import './assets/legacy.css'" in main
     assert ".wc-root" in legacy and ".wc-panel" in legacy and ".wc-btn" in legacy
 
@@ -126,6 +128,11 @@ def test_wallpaper_controls_contracts():
     assert "PixiJS 舞台效果" in panel and "store.pixiStageEnabled" in panel
     assert 'aria-label="PixiJS 舞台效果"' in panel
     assert "Jelosus2/BD2-L2D-Viewer" in panel
+    assert "bd2-group-stage-3" in panel
+    assert "舞台主题" in panel
+    assert "store.stageTheme" in panel
+    assert "跟随系统" in panel and "深色墨金" in panel and "浅色纸签" in panel
+    assert ':aria-pressed="store.stageTheme === option.value"' in panel
 
     # Stage/panel controls and raw-percent offset handling.
     assert "角色缩放" in panel and "水平位置" in panel and "垂直位置" in panel

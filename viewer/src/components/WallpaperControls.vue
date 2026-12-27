@@ -139,6 +139,21 @@
           @input="store.roleOffsetY = parseOffsetPercent(($event.target as HTMLInputElement).value) ?? 0"
         />
       </div>
+      <div id="bd2-group-stage-3" class="wc-row" data-bd2-group-member="stage">
+        <div class="wc-row__label"><span>舞台主题 (Stage Theme)</span></div>
+        <div class="wc-seg bd2-stage-theme-seg" role="group" aria-label="舞台主题">
+          <button
+            v-for="option in stageThemeOptions"
+            :key="option.value"
+            type="button"
+            class="wc-seg__btn"
+            :class="{ 'wc-seg__btn--active': store.stageTheme === option.value }"
+            :data-stage-theme-option="option.value"
+            :aria-pressed="store.stageTheme === option.value"
+            @click="store.stageTheme = option.value"
+          >{{ option.label }}</button>
+        </div>
+      </div>
 
       <button
         type="button"
@@ -318,6 +333,7 @@ import { useCharacterStore } from '@/stores/characterStore'
 import { useSettingsStore, type AudioLanguage } from '@/stores/settingsStore'
 import WallpaperCharacterPicker from '@/components/WallpaperCharacterPicker.vue'
 import { hexToRgba } from '@/utils/wallpaperPrefs'
+import type { StageThemePreference } from '@/utils/wallpaperStage'
 import { loadWallpaperGroups, saveWallpaperGroups, type WallpaperPanelGroup } from '@/utils/wallpaperGroups'
 import { translate, type MessageKey } from '@/utils/wallpaperPicker'
 import {
@@ -348,10 +364,15 @@ const fpsOptions: Array<{ value: 'refresh' | 30 | 60; label: string }> = [
   { value: 60, label: '60' },
   { value: 'refresh', label: '跟随' },
 ]
+const stageThemeOptions: Array<{ value: StageThemePreference; label: string }> = [
+  { value: 'auto', label: '跟随系统' },
+  { value: 'ink', label: '深色墨金' },
+  { value: 'paper', label: '浅色纸签' },
+]
 
 const groups = reactive(loadWallpaperGroups())
 const groupControls: Record<WallpaperPanelGroup, string> = {
-  stage: 'bd2-group-stage-0 bd2-group-stage-1 bd2-group-stage-2',
+  stage: 'bd2-group-stage-0 bd2-group-stage-1 bd2-group-stage-2 bd2-group-stage-3',
   sound: 'bd2-group-sound-0 bd2-group-sound-1 bd2-group-sound-2 bd2-group-sound-3',
   panel: 'bd2-group-panel-0 bd2-group-panel-1 bd2-group-panel-2 bd2-group-panel-3 bd2-group-panel-4 bd2-group-panel-5 bd2-group-panel-6 bd2-group-panel-7',
 }

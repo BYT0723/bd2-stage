@@ -1,3 +1,5 @@
+import { normalizeStageThemePreference, type StageThemePreference } from './wallpaperStage'
+
 export type NameLanguage = 'zh' | 'ja' | 'en'
 export type FpsMode = 30 | 60 | 'refresh'
 
@@ -28,6 +30,7 @@ export type WallpaperPrefs = {
   petalsEnabled: boolean
   pixiStageEnabled: boolean
   reflectionFps: 15 | 30 | 60
+  stageTheme: StageThemePreference
 }
 
 export const WALLPAPER_DEFAULTS: WallpaperPrefs = {
@@ -55,6 +58,7 @@ export const WALLPAPER_DEFAULTS: WallpaperPrefs = {
   petalsEnabled: false,
   pixiStageEnabled: true,
   reflectionFps: 30,
+  stageTheme: 'auto',
 }
 
 const HEX_COLOR = /^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/
@@ -63,7 +67,7 @@ const STORED_KEYS: Array<keyof WallpaperPrefs> = [
   'selectedCharacterId', 'logoVisible', 'logoScale', 'logoOffsetX', 'logoOffsetY',
   'ballAutoHide', 'nameLang', 'panelOpacity', 'uiAccent', 'uiButtonBg',
   'uiButtonDot', 'uiPanelBg', 'uiPanelText', 'fps', 'fpsIdle', 'hudVisible',
-  'petalsEnabled', 'pixiStageEnabled', 'reflectionFps',
+  'petalsEnabled', 'pixiStageEnabled', 'reflectionFps', 'stageTheme',
 ]
 
 function finiteNumber(value: unknown): number | null {
@@ -137,6 +141,7 @@ export function createWallpaperPrefsSnapshot(state: WallpaperPrefs): WallpaperPr
     petalsEnabled: state.petalsEnabled,
     pixiStageEnabled: state.pixiStageEnabled,
     reflectionFps: state.reflectionFps,
+    stageTheme: state.stageTheme,
   }
 }
 
@@ -196,6 +201,8 @@ export function loadWallpaperPrefs(
   if (fpsIdle !== null) result.fpsIdle = fpsIdle
   const reflectionFps = normalizeReflectionFps(raw.reflectionFps)
   if (reflectionFps !== null) result.reflectionFps = reflectionFps
+  const stageTheme = normalizeStageThemePreference(raw.stageTheme)
+  if (stageTheme !== null) result.stageTheme = stageTheme
 
   if (typeof raw.selectedCharacterId === 'string') {
     if (!valid || valid.has(raw.selectedCharacterId)) result.selectedCharacterId = raw.selectedCharacterId

@@ -312,6 +312,9 @@ def test_project_properties_gilded_and_layers():
     assert PROPS["hud"]["value"] == "off" and PROPS["petals"]["value"] == "off"
     assert [o["value"] for o in PROPS["reflectionFps"]["options"]] == ["15", "30", "60"]
     assert PROPS["reflectionFps"]["value"] == "30"
+    assert PROPS["stageTheme"]["type"] == "combo"
+    assert PROPS["stageTheme"]["value"] == "auto"
+    assert [o["value"] for o in PROPS["stageTheme"]["options"]] == ["auto", "ink", "paper"]
 
 
 def test_readme_and_commands():
@@ -327,6 +330,7 @@ def test_readme_and_commands():
     assert "Wallpaper Engine" in readme and "wallpaperRegisterAudioListener" in readme
     assert "wallpaperRegisterMediaPropertiesListener" in readme
     assert "PixiJS" in readme and "程序化舞台" in readme and "韩语" in readme
+    assert "浅色纸签" in readme and "舞台主题" in readme and "data-stage-theme" not in readme
     assert "233" in readme and "standing-previews" in readme
     assert "6dba5e6c4953261bd49414033758c69f356aa7b0" not in readme
     assert "make bg" not in readme and "背景（配套壁纸）" not in readme

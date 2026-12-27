@@ -198,6 +198,27 @@
 				"text": "倒影帧率 (Reflection FPS)",
 				"type": "combo",
 				"value": "30"
+			},
+			"stageTheme": {
+				"index": 15,
+				"options": [
+					{
+						"label": "跟随系统 (Auto)",
+						"value": "auto"
+					},
+					{
+						"label": "深色墨金 (Ink)",
+						"value": "ink"
+					},
+					{
+						"label": "浅色纸签 (Paper)",
+						"value": "paper"
+					}
+				],
+				"order": 115,
+				"text": "舞台主题 (Stage Theme)",
+				"type": "combo",
+				"value": "auto"
 			}
 		}
 	},
