@@ -309,6 +309,33 @@ export function computeScreenPerspective(
   return { vpX, horizonY, floorY, centerScale, panels, feet }
 }
 
+export interface StageBokehLight {
+  x: number
+  y: number
+  radius: number
+  alpha: number
+  color: number
+}
+
+export interface StageNightSpotsPalette {
+  color: number
+  alphas: [number, number, number]
+  topHalf: number
+  bottomHalf: number
+  length: number
+  baseAngle: number
+  sway: number
+  speed: number
+}
+
+export interface StageNightPalette {
+  bokeh: StageBokehLight[]
+  spots: StageNightSpotsPalette
+  strip: { color: number; alpha: number }
+  mist: { color: number; alpha: number }
+  ring: { color: number; alpha: number; period: number }
+}
+
 export interface StageThemePalette {
   background: Array<{ offset: number; color: string }>
   vignette: { color: number; alpha: number } | null
@@ -323,7 +350,22 @@ export interface StageThemePalette {
   glow: { lightColor: number; accentColor: number; lightAlpha: number; accentAlpha: number }
   glowPulse: StageGlowPulse
   depth: StageDepthPalette | null
+  night: StageNightPalette | null
 }
+
+// Ink theme only: scattered backdrop lights, sweeping side spots, edge strip, floor mist and pulse ring.
+const NIGHT_BOKEH_SEEDS: Array<{ x: number; y: number; radius: number; alpha: number; gold: boolean }> = [
+  { x: 0.1, y: 0.22, radius: 0.03, alpha: 0.14, gold: true },
+  { x: 0.2, y: 0.14, radius: 0.018, alpha: 0.12, gold: false },
+  { x: 0.3, y: 0.3, radius: 0.024, alpha: 0.1, gold: false },
+  { x: 0.42, y: 0.12, radius: 0.016, alpha: 0.1, gold: true },
+  { x: 0.62, y: 0.18, radius: 0.022, alpha: 0.11, gold: false },
+  { x: 0.74, y: 0.28, radius: 0.03, alpha: 0.13, gold: true },
+  { x: 0.84, y: 0.16, radius: 0.018, alpha: 0.12, gold: false },
+  { x: 0.92, y: 0.34, radius: 0.024, alpha: 0.1, gold: true },
+  { x: 0.08, y: 0.48, radius: 0.02, alpha: 0.09, gold: false },
+  { x: 0.9, y: 0.52, radius: 0.022, alpha: 0.08, gold: true },
+]
 
 export function resolveStagePalette(theme: StageTheme, element: StageElement): StageThemePalette {
   const elementTheme = STAGE_ELEMENT_THEMES_BY_THEME[theme][element]
@@ -335,7 +377,7 @@ export function resolveStagePalette(theme: StageTheme, element: StageElement): S
         { offset: 0.52, color: '#141017' },
         { offset: 1, color: '#07070b' },
       ],
-      vignette: null,
+      vignette: { color: 0x000000, alpha: 0.48 },
       separation: null,
       aura: { color: elementTheme.accent, alphas: [0.2, 0.08, 0] },
       beam: { color: elementTheme.light, alphas: [0.16, 0.05, 0] },
@@ -358,6 +400,28 @@ export function resolveStagePalette(theme: StageTheme, element: StageElement): S
       glow: { lightColor: elementTheme.light, accentColor: elementTheme.accent, lightAlpha: 0.26, accentAlpha: 0.12 },
       glowPulse: STAGE_GLOW_PULSE.ink,
       depth: null,
+      night: {
+        bokeh: NIGHT_BOKEH_SEEDS.map(light => ({
+          x: light.x,
+          y: light.y,
+          radius: light.radius,
+          alpha: light.alpha,
+          color: light.gold ? gold : elementTheme.accent,
+        })),
+        spots: {
+          color: elementTheme.accent,
+          alphas: [0.2, 0.07, 0],
+          topHalf: 0.02,
+          bottomHalf: 0.11,
+          length: 0.95,
+          baseAngle: 0.22,
+          sway: 0.16,
+          speed: 0.32,
+        },
+        strip: { color: gold, alpha: 0.32 },
+        mist: { color: elementTheme.accent, alpha: 0.06 },
+        ring: { color: elementTheme.accent, alpha: 0.32, period: 4.5 },
+      },
     }
   }
 
@@ -391,6 +455,7 @@ export function resolveStagePalette(theme: StageTheme, element: StageElement): S
     glow: { lightColor: 0xfff9ea, accentColor: elementTheme.accent, lightAlpha: 0.2, accentAlpha: 0.08 },
     glowPulse: STAGE_GLOW_PULSE.paper,
     depth: STAGE_PAPER_DEPTH,
+    night: null,
   }
 }
 

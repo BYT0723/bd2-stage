@@ -16,12 +16,14 @@ import {
   STAGE_GLOW_PULSE,
   STAGE_MAX_FPS,
   type StageDepthPalette,
+  type StageNightPalette,
   type StageScreenPalette,
   type StageElement,
   type StageGradientStop,
   type StageParticleMotion,
   type StageParticleSeed,
   type StageTheme,
+  type StageThemePalette,
 } from '@/utils/wallpaperStage'
 
 const props = withDefaults(defineProps<{ enabled?: boolean }>(), { enabled: true })
@@ -42,15 +44,21 @@ let hidden = false
 let observer: ResizeObserver | null = null
 let stageTime = 0
 let backgroundLayer: Graphics | null = null
+let bokehLayer: Graphics | null = null
 let auraLayer: Graphics | null = null
 let beamLayer: Graphics | null = null
+let spotLayer: Container | null = null
+let spotLeft: Graphics | null = null
+let spotRight: Graphics | null = null
 let horizonLayer: Graphics | null = null
 let poolLayer: Graphics | null = null
+let ringLayer: Graphics | null = null
 let screenLayer: Graphics | null = null
 let shadowLayer: Graphics | null = null
 let glowLayer: Graphics | null = null
 let dustLayer: Container | null = null
 let dustNodes: Graphics[] = []
+let currentPalette: StageThemePalette | null = null
 
 const DUST_COUNT = computeStageLayout({}).dustCount
 const dustSeeds: StageParticleSeed[] = Array.from({ length: DUST_COUNT }, (_, index) => {
@@ -536,6 +544,53 @@ function drawSunlight(g: Graphics, width: number, height: number, depth: StageDe
 }
 
 
+function drawBokeh(g: Graphics, width: number, height: number, night: StageNightPalette) {
+  g.clear()
+  for (const light of night.bokeh) {
+    g.circle(light.x * width, light.y * height, light.radius * width).fill(radialGradient([
+      { offset: 0, color: rgba(light.color, light.alpha) },
+      { offset: 0.55, color: rgba(light.color, light.alpha * 0.55) },
+      { offset: 1, color: rgba(light.color, 0) },
+    ]))
+  }
+}
+
+function drawNightSpots(left: Graphics, right: Graphics, width: number, height: number, night: StageNightPalette) {
+  const spots = night.spots
+  const length = height * spots.length
+  for (const g of [left, right]) {
+    g.clear()
+    g.moveTo(-spots.topHalf * width, 0)
+      .lineTo(spots.topHalf * width, 0)
+      .lineTo(spots.bottomHalf * width, length)
+      .lineTo(-spots.bottomHalf * width, length)
+      .closePath()
+      .fill(new FillGradient({
+        type: 'linear',
+        start: { x: 0.5, y: 0 },
+        end: { x: 0.5, y: 1 },
+        colorStops: [
+          { offset: 0, color: rgba(spots.color, spots.alphas[0]) },
+          { offset: 0.6, color: rgba(spots.color, spots.alphas[1]) },
+          { offset: 1, color: rgba(spots.color, spots.alphas[2]) },
+        ],
+        textureSpace: 'local',
+      }))
+  }
+  left.position.set(width * 0.1, -height * 0.02)
+  right.position.set(width * 0.9, -height * 0.02)
+  left.rotation = -spots.baseAngle
+  right.rotation = spots.baseAngle
+}
+
+function drawPulseRing(g: Graphics, width: number, height: number, night: StageNightPalette) {
+  const { pool } = layout.value
+  g.clear()
+  g.ellipse(0, 0, pool.width * width * 0.42, pool.height * height * 0.62)
+    .stroke({ width: 1.5, color: night.ring.color, alpha: night.ring.alpha })
+  g.position.set(pool.cx * width, pool.cy * height)
+}
+
 function drawParticleShape(node: Graphics, seed: StageParticleSeed, motion: StageParticleMotion, mode: StageTheme) {
   const theme = STAGE_ELEMENT_THEMES_BY_THEME[mode][stageElement.value]
   node.clear()
@@ -618,10 +673,12 @@ function drawScene() {
   if (
     !app ||
     !backgroundLayer ||
+    !bokehLayer ||
     !auraLayer ||
     !beamLayer ||
     !horizonLayer ||
     !poolLayer ||
+    !ringLayer ||
     !screenLayer ||
     !shadowLayer ||
     !glowLayer
@@ -631,6 +688,7 @@ function drawScene() {
   if (!width || !height) return
 
   const palette = resolveStagePalette(stageTheme.value, stageElement.value)
+  currentPalette = palette
   const { anchor, pool } = layout.value
   const anchorX = anchor.x * width
   const anchorY = anchor.y * height
@@ -650,6 +708,9 @@ function drawScene() {
       { offset: 1, color: rgba(palette.vignette.color, palette.vignette.alpha) },
     ]))
   }
+
+  bokehLayer.clear()
+  if (palette.night) drawBokeh(bokehLayer, width, height, palette.night)
 
   auraLayer.clear()
   if (palette.separation) {
@@ -690,6 +751,14 @@ function drawScene() {
       }))
   }
 
+  if (spotLeft && spotRight) {
+    if (palette.night) drawNightSpots(spotLeft, spotRight, width, height, palette.night)
+    else {
+      spotLeft.clear()
+      spotRight.clear()
+    }
+  }
+
   horizonLayer.clear()
   horizonLayer
     .moveTo(width * 0.1, anchorY)
@@ -708,6 +777,33 @@ function drawScene() {
       ],
       textureSpace: 'local',
     }))
+  if (palette.night) {
+    const night = palette.night
+    horizonLayer.rect(0, anchorY - height * 0.05, width, height * 0.14).fill(new FillGradient({
+      type: 'linear',
+      start: { x: 0.5, y: 0 },
+      end: { x: 0.5, y: 1 },
+      colorStops: [
+        { offset: 0, color: rgba(night.mist.color, 0) },
+        { offset: 0.35, color: rgba(night.mist.color, night.mist.alpha) },
+        { offset: 1, color: rgba(night.mist.color, 0) },
+      ],
+      textureSpace: 'local',
+    }))
+    horizonLayer.rect(0, anchorY - height * 0.008, width, height * 0.016).fill(new FillGradient({
+      type: 'linear',
+      start: { x: 0, y: 0.5 },
+      end: { x: 1, y: 0.5 },
+      colorStops: [
+        { offset: 0, color: rgba(night.strip.color, 0) },
+        { offset: 0.32, color: rgba(night.strip.color, night.strip.alpha * 0.5) },
+        { offset: 0.52, color: rgba(night.strip.color, night.strip.alpha) },
+        { offset: 0.68, color: rgba(night.strip.color, night.strip.alpha * 0.5) },
+        { offset: 1, color: rgba(night.strip.color, 0) },
+      ],
+      textureSpace: 'local',
+    }))
+  }
   horizonLayer.rect(0, anchorY - 1, width, 2).fill(new FillGradient({
     type: 'linear',
     start: { x: 0, y: 0.5 },
@@ -723,6 +819,9 @@ function drawScene() {
   poolLayer.ellipse(pool.cx * width, pool.cy * height, pool.width * width * 0.68, pool.height * height * 0.82).fill(
     radialGradient(palette.pool.map(stop => ({ offset: stop.offset, color: rgba(stop.color, stop.alpha) }))),
   )
+
+  ringLayer.clear()
+  if (palette.night) drawPulseRing(ringLayer, width, height, palette.night)
 
   // Screen sits in front of the floor wash and horizon rule so floor lines never cross its frame.
   screenLayer.clear()
@@ -765,6 +864,17 @@ function updateScene(deltaMs: number, advanceTime = true) {
     glowLayer.alpha = glowPulse.alphaBase + pulse * glowPulse.alphaAmp
     glowLayer.scale.set(glowPulse.scaleBase + pulse * glowPulse.scaleAmp)
   }
+  const night = currentPalette?.night
+  if (night) {
+    if (bokehLayer) bokehLayer.alpha = 0.8 + 0.2 * Math.sin(stageTime * 0.45)
+    if (spotLeft) spotLeft.rotation = -night.spots.baseAngle + Math.sin(stageTime * night.spots.speed) * night.spots.sway
+    if (spotRight) spotRight.rotation = night.spots.baseAngle + Math.sin(stageTime * night.spots.speed + 1.7) * night.spots.sway
+    if (ringLayer) {
+      const phase = (stageTime % night.ring.period) / night.ring.period
+      ringLayer.scale.set(0.55 + 0.75 * phase)
+      ringLayer.alpha = 1 - phase
+    }
+  }
 
   const width = app.screen.width
   const height = app.screen.height
@@ -782,10 +892,16 @@ function updateScene(deltaMs: number, advanceTime = true) {
 
 function buildScene(app: Application) {
   backgroundLayer = new Graphics()
+  bokehLayer = new Graphics()
   auraLayer = new Graphics()
   beamLayer = new Graphics()
+  spotLayer = new Container()
+  spotLeft = new Graphics()
+  spotRight = new Graphics()
+  spotLayer.addChild(spotLeft, spotRight)
   horizonLayer = new Graphics()
   poolLayer = new Graphics()
+  ringLayer = new Graphics()
   screenLayer = new Graphics()
   shadowLayer = new Graphics()
   glowLayer = new Graphics()
@@ -793,7 +909,20 @@ function buildScene(app: Application) {
   dustNodes = dustSeeds.map(() => new Graphics())
   styleParticles()
   dustNodes.forEach(node => dustLayer?.addChild(node))
-  app.stage.addChild(backgroundLayer, auraLayer, beamLayer, horizonLayer, poolLayer, screenLayer, shadowLayer, glowLayer, dustLayer)
+  app.stage.addChild(
+    backgroundLayer,
+    bokehLayer,
+    auraLayer,
+    beamLayer,
+    spotLayer,
+    horizonLayer,
+    poolLayer,
+    ringLayer,
+    screenLayer,
+    shadowLayer,
+    glowLayer,
+    dustLayer,
+  )
   drawScene()
 }
 
@@ -915,15 +1044,21 @@ onBeforeUnmount(() => {
   observer = null
   stageMotion.value = 'static'
   backgroundLayer = null
+  bokehLayer = null
   auraLayer = null
   beamLayer = null
+  spotLayer = null
+  spotLeft = null
+  spotRight = null
   horizonLayer = null
   poolLayer = null
+  ringLayer = null
   screenLayer = null
   shadowLayer = null
   glowLayer = null
   dustLayer = null
   dustNodes = []
+  currentPalette = null
   const app = activeApp
   activeApp = null
   if (app) {

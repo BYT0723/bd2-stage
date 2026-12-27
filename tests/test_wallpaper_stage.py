@@ -115,7 +115,8 @@ try {
     { offset: 0.52, color: '#141017' },
     { offset: 1, color: '#07070b' },
   ])
-  assert.equal(ink.vignette, null)
+  assert.equal(ink.vignette.color, 0x000000)
+  assert.equal(ink.vignette.alpha, 0.48)
   assert.equal(ink.separation, null)
   assert.equal(ink.beam.color, 0xffe0a1)
   assert.deepEqual(ink.beam.alphas, [0.16, 0.05, 0])
@@ -126,6 +127,39 @@ try {
   assert.equal(ink.shadow.heightScale, 1)
   assert.deepEqual(ink.glowPulse, { alphaBase: 0.55, alphaAmp: 0.28, scaleBase: 0.97, scaleAmp: 0.045 })
   assert.equal(ink.depth, null)
+
+  // Night stage layer: backdrop bokeh, sweeping side spots, edge strip, mist, floor pulse ring.
+  const night = ink.night
+  assert.ok(night, 'ink theme must provide a night stage palette')
+  assert.equal(night.bokeh.length, 10)
+  assert.deepEqual(night.bokeh[0], { x: 0.1, y: 0.22, radius: 0.03, alpha: 0.14, color: 0xd9b26a })
+  assert.deepEqual(night.bokeh[1], { x: 0.2, y: 0.14, radius: 0.018, alpha: 0.12, color: 0xff7c36 })
+  for (const light of night.bokeh) {
+    assert.ok(light.x >= 0 && light.x <= 1)
+    assert.ok(light.y >= 0 && light.y <= 1)
+    assert.ok(light.radius > 0 && light.radius <= 0.05)
+    assert.ok(light.alpha >= 0.05 && light.alpha <= 0.2)
+    assert.ok(light.color === 0xd9b26a || light.color === 0xff7c36)
+  }
+  assert.deepEqual(night.spots, {
+    color: 0xff7c36,
+    alphas: [0.2, 0.07, 0],
+    topHalf: 0.02,
+    bottomHalf: 0.11,
+    length: 0.95,
+    baseAngle: 0.22,
+    sway: 0.16,
+    speed: 0.32,
+  })
+  assert.deepEqual(night.strip, { color: 0xd9b26a, alpha: 0.32 })
+  assert.deepEqual(night.mist, { color: 0xff7c36, alpha: 0.06 })
+  assert.deepEqual(night.ring, { color: 0xff7c36, alpha: 0.32, period: 4.5 })
+  // Bokeh and side spots follow the selected element accent; gold stays neutral.
+  const inkWater = stage.resolveStagePalette('ink', 'water')
+  assert.equal(inkWater.night.bokeh[1].color, 0x58b7ff)
+  assert.equal(inkWater.night.spots.color, 0x58b7ff)
+  assert.equal(inkWater.night.ring.color, 0x58b7ff)
+  assert.equal(inkWater.night.bokeh[0].color, 0xd9b26a)
 
   const paper = stage.resolveStagePalette('paper', 'none')
   assert.deepEqual(paper.background, [
@@ -152,6 +186,7 @@ try {
   assert.equal(paper.shadow.heightScale, 0.7)
   assert.equal(paper.glow.lightColor, 0xfff9ea)
   assert.deepEqual(paper.glowPulse, { alphaBase: 0.4, alphaAmp: 0.2, scaleBase: 0.985, scaleAmp: 0.025 })
+  assert.equal(paper.night, null)
 
   const screen = paper.depth.screen
   assert.equal(screen.width, 0.42)
@@ -334,6 +369,18 @@ def test_wallpaper_stage_component_contract():
         "drawSuzhouEmbroidery",
         "computeScreenPerspective",
         "screenLayer",
+        "palette.night",
+        "night.bokeh",
+        "night.spots",
+        "night.strip",
+        "night.mist",
+        "night.ring",
+        "bokehLayer",
+        "spotLayer",
+        "ringLayer",
+        "drawBokeh",
+        "drawNightSpots",
+        "drawPulseRing",
     ]:
         assert token in stage, f"stage component missing token: {token}"
     assert "drawPaperRunway" not in stage
