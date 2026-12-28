@@ -86,6 +86,7 @@ def test_wallpaper_controls_contracts():
     assert 'data-bd2-element' in app
     assert 'useResolvedStageTheme' in app
     assert 'data-stage-theme' in app
+    assert ":data-compact-panel=" in app and "store.compactPanelEnabled ? 'on' : 'off'" in app
     assert "import './assets/legacy.css'" in main
     assert ".wc-root" in legacy and ".wc-panel" in legacy and ".wc-btn" in legacy
 
@@ -141,6 +142,17 @@ def test_wallpaper_controls_contracts():
     assert "语音音量" in panel
     assert "背景不透明度" not in panel and "面板不透明度" in panel
     assert "formatFractionPercent(store.roleScale)" in panel
+
+    # Compact panel density is opt-in through the WE compactPanel property.
+    compact_block = legacy[legacy.index('/* compact control panel density */'):]
+    for line in compact_block.splitlines():
+        stripped = line.strip()
+        if stripped and not stripped.startswith('/*'):
+            assert line.startswith('.wallpaper-root[data-compact-panel="on"] '), (
+                f"compact rule must be scoped to enabled state: {line}"
+            )
+    assert "store.compactPanelEnabled" in panel
+    assert "Math.min(380" in panel and "Math.min(340" in panel
 
     # Wallpaper mode hides the upstream viewer toolbar.
     assert 'v-show="!store.wallpaperMode"' in spine

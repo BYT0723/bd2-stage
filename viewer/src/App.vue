@@ -1,5 +1,5 @@
 <template>
-  <div class="wallpaper-root fixed inset-0 overflow-hidden pointer-events-none" :data-bd2-element="selectedElement" :data-stage-theme="stageTheme">
+  <div class="wallpaper-root fixed inset-0 overflow-hidden pointer-events-none" :data-bd2-element="selectedElement" :data-stage-theme="stageTheme" :data-compact-panel="store.compactPanelEnabled ? 'on' : 'off'">
     <SpineViewer :mobile-overlay-active="store.controlsPanelOpen" :inspect-mode="false" />
     <WallpaperControls />
     <WallpaperMediaHud />

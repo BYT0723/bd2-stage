@@ -31,6 +31,7 @@ export type WallpaperPrefs = {
   pixiStageEnabled: boolean
   reflectionFps: 15 | 30 | 60
   stageTheme: StageThemePreference
+  compactPanelEnabled: boolean
 }
 
 export const WALLPAPER_DEFAULTS: WallpaperPrefs = {
@@ -59,6 +60,7 @@ export const WALLPAPER_DEFAULTS: WallpaperPrefs = {
   pixiStageEnabled: true,
   reflectionFps: 30,
   stageTheme: 'auto',
+  compactPanelEnabled: false,
 }
 
 const HEX_COLOR = /^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/
@@ -68,6 +70,7 @@ const STORED_KEYS: Array<keyof WallpaperPrefs> = [
   'ballAutoHide', 'nameLang', 'panelOpacity', 'uiAccent', 'uiButtonBg',
   'uiButtonDot', 'uiPanelBg', 'uiPanelText', 'fps', 'fpsIdle', 'hudVisible',
   'petalsEnabled', 'pixiStageEnabled', 'reflectionFps', 'stageTheme',
+  'compactPanelEnabled',
 ]
 
 function finiteNumber(value: unknown): number | null {
@@ -142,6 +145,7 @@ export function createWallpaperPrefsSnapshot(state: WallpaperPrefs): WallpaperPr
     pixiStageEnabled: state.pixiStageEnabled,
     reflectionFps: state.reflectionFps,
     stageTheme: state.stageTheme,
+    compactPanelEnabled: state.compactPanelEnabled,
   }
 }
 
@@ -169,6 +173,7 @@ export function loadWallpaperPrefs(
   if (typeof raw.hudVisible === 'boolean') result.hudVisible = raw.hudVisible
   if (typeof raw.petalsEnabled === 'boolean') result.petalsEnabled = raw.petalsEnabled
   if (typeof raw.pixiStageEnabled === 'boolean') result.pixiStageEnabled = raw.pixiStageEnabled
+  if (typeof raw.compactPanelEnabled === 'boolean') result.compactPanelEnabled = raw.compactPanelEnabled
 
   const nameLang = normalizeNameLang(raw.nameLang)
   if (nameLang) result.nameLang = nameLang

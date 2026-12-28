@@ -464,7 +464,9 @@ const panelStyle = computed(() => {
   const measured = panelSize.width > 0
   const width = measured
     ? panelSize.width
-    : Math.min(380, Math.max(304, innerWidth.value * 0.19), Math.max(0, innerWidth.value - 24))
+    : store.compactPanelEnabled
+      ? Math.min(340, Math.max(300, innerWidth.value * 0.16), Math.max(0, innerWidth.value - 24))
+      : Math.min(380, Math.max(304, innerWidth.value * 0.19), Math.max(0, innerWidth.value - 24))
   const height = measured ? panelSize.height : 0
   const panelOnRight = store.ballAutoHide && !dragging.value
     ? ballPos.side === 'left'

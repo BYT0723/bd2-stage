@@ -219,6 +219,23 @@
 				"text": "舞台主题 (Stage Theme)",
 				"type": "combo",
 				"value": "auto"
+			},
+			"compactPanel": {
+				"index": 16,
+				"options": [
+					{
+						"label": "关闭 (Off)",
+						"value": "off"
+					},
+					{
+						"label": "开启 (On)",
+						"value": "on"
+					}
+				],
+				"order": 116,
+				"text": "紧凑面板 (Compact Panel)",
+				"type": "combo",
+				"value": "off"
 			}
 		}
 	},
