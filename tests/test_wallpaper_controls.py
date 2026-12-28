@@ -119,6 +119,12 @@ def test_wallpaper_controls_contracts():
     assert "日本語" in panel and "한국어" in panel
     assert 'class="wc-seg" role="group"' in picker
     assert "translate(store.nameLang, 'langGroup')" in picker or 'aria-label="角色名语言"' in panel
+    assert "{ value: 'zh' as const, label: '中文', compactLabel: '中' }" in picker
+    assert "{ value: 'ja' as const, label: '日本語', compactLabel: '日' }" in picker
+    assert "{ value: 'en' as const, label: 'English', compactLabel: 'EN' }" in picker
+    assert "store.compactPanelEnabled ? option.compactLabel : option.label" in picker
+    assert ':aria-label="option.label"' in picker
+    assert '.wc-row.bd2-pick-row>.wc-seg{width:96px!important;margin:0!important;flex:none}' in legacy
     assert 'data-bd2-group-toggle="stage"' in panel
     assert 'data-bd2-group-toggle="sound"' in panel
     assert 'data-bd2-group-toggle="panel"' in panel

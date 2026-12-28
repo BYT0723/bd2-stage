@@ -13,8 +13,9 @@
         class="wc-seg__btn"
         :class="{ 'wc-seg__btn--active': store.nameLang === option.value }"
         :aria-pressed="store.nameLang === option.value"
+        :aria-label="option.label"
         @click="store.nameLang = option.value"
-      >{{ option.label }}</button>
+      >{{ store.compactPanelEnabled ? option.compactLabel : option.label }}</button>
     </div>
     <div class="wc-elems">
       <button
@@ -195,9 +196,9 @@ function t(key: Parameters<typeof translate>[1]) {
 }
 
 const languageOptions = [
-  { value: 'zh' as const, label: '中' },
-  { value: 'ja' as const, label: '日' },
-  { value: 'en' as const, label: '英' },
+  { value: 'zh' as const, label: '中文', compactLabel: '中' },
+  { value: 'ja' as const, label: '日本語', compactLabel: '日' },
+  { value: 'en' as const, label: 'English', compactLabel: 'EN' },
 ]
 const languageIndex = computed(() => Math.max(0, languageOptions.findIndex(option => option.value === store.nameLang)))
 
