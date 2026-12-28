@@ -1,5 +1,6 @@
 """Favorites, shuffle, timer, and character picker source contracts (Task 7)."""
 import pathlib
+import re
 import subprocess
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -166,3 +167,15 @@ def test_wallpaper_picker_contracts():
     assert 'locateFail' not in utils and 'locateFail' not in store
     assert 'jumped' not in store
     assert 'this.resumeTimer()' in store
+
+
+def test_timer_toggle_active_contrast():
+    css = (VIEWER / "src" / "assets" / "legacy.css").read_text()
+    base = re.search(r"\.bd2-tools \.bd2-timer-toggle\{[^}]*background:rgba\(0,0,0,\.26\)!important", css)
+    assert base, "missing dark tool-button timer rule"
+    active = [
+        match for match in re.finditer(r"\.bd2-tools \.bd2-timer-toggle\.on\{([^}]*)\}", css)
+        if "background:#d9b26a!important" in match.group(1) and "color:#1c1710" in match.group(1)
+    ]
+    assert active, "active timer toggle needs gold background and dark text with !important"
+    assert active[-1].start() > base.start(), "active timer rule must come after the dark tool-button override"

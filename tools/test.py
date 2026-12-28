@@ -32,6 +32,7 @@ CASES = [
     carousel.test_wallpaper_carousel_contracts,
     fav.test_wallpaper_picker_behavior,
     fav.test_wallpaper_picker_contracts,
+    fav.test_timer_toggle_active_contrast,
     now_playing.test_now_playing_behavior,
     now_playing.test_now_playing_contracts,
     audio_spectrum.test_audio_spectrum_behavior,
