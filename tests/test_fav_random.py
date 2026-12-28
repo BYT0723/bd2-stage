@@ -179,3 +179,13 @@ def test_timer_toggle_active_contrast():
     ]
     assert active, "active timer toggle needs gold background and dark text with !important"
     assert active[-1].start() > base.start(), "active timer rule must come after the dark tool-button override"
+
+
+def test_favorite_mode_hides_list_pagination():
+    component = (VIEWER / "src" / "components" / "WallpaperCharacterPicker.vue").read_text()
+    css = (VIEWER / "src" / "assets" / "legacy.css").read_text()
+    assert 'v-show="!picker.favoriteOnly" class="wc-listnav"' in component
+    rule = re.search(r"\.wc-panel \.wc-listnav\{([^}]*)\}", css)
+    assert rule, "missing panel list-nav rule"
+    assert "display:grid" in rule.group(1), "list pagination needs its grid layout in all-character mode"
+    assert "display:grid!important" not in rule.group(1), "display !important overrides v-show and leaves list pagination visible in favorites mode"
