@@ -124,17 +124,22 @@
     </button>
   </div>
 
-  <div v-if="picker.favoriteOnly" class="bd2-favlist">
+  <div v-if="picker.favoriteOnly" class="wc-list">
     <div v-if="!pagedFavorites.length" class="bd2-empty">{{ translate(store.nameLang, 'favEmpty') }}</div>
     <button
       v-for="character in pagedFavorites"
       :key="character.id"
       type="button"
-      class="bd2-fitem"
-      :class="{ 'bd2-fitem--active': character.id === store.selectedCharacterId }"
+      class="wc-list__item"
+      :class="{ 'wc-list__item--active': character.id === store.selectedCharacterId }"
       @click="picker.setCharacter(character.id)"
     >
-      <span class="bd2-fname">{{ displayName(character) }}</span>
+      <img
+        class="wc-list__elem"
+        :src="ELEMENT_ICONS[elementOf(character)]"
+        :alt="elementLabel(store.nameLang, elementOf(character))"
+      />
+      <span class="wc-list__name">{{ displayName(character) }}</span>
       <span
         class="bd2-heart on"
         role="button"

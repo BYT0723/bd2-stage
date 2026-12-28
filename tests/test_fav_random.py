@@ -146,7 +146,7 @@ def test_wallpaper_picker_contracts():
         'class="wc-row bd2-pick-row"', 'class="wc-elems"', 'class="wc-elem bd2-fav"',
         'class="bd2-tools"', 'class="bd2-random"', 'class="bd2-timer-toggle"',
         'class="bd2-timer-secs"', 'class="wc-list"', 'class="wc-list__item"',
-        'class="bd2-heart"', 'class="wc-listnav"', 'class="bd2-favlist"',
+        'class="bd2-heart"', 'class="wc-listnav"',
         'class="bd2-fnav"', 'class="bd2-toast"', 'class="bd2-tri bd2-tri--left"',
         'class="bd2-tri bd2-tri--right"', 'PICKER_ELEMENT_ORDER', 'ELEMENT_ICONS',
         'toggleFavorite', 'randomPick(false)', 'toggleTimer', 'cycleTimerSeconds',
@@ -179,6 +179,22 @@ def test_timer_toggle_active_contrast():
     ]
     assert active, "active timer toggle needs gold background and dark text with !important"
     assert active[-1].start() > base.start(), "active timer rule must come after the dark tool-button override"
+
+
+def test_favorite_list_matches_character_list_style():
+    component = (VIEWER / "src" / "components" / "WallpaperCharacterPicker.vue").read_text()
+    start_marker = '<div v-if="picker.favoriteOnly" class="wc-list">'
+    end_marker = '<div v-if="picker.favoriteOnly" class="bd2-fnav">'
+    assert start_marker in component, "favorites list must reuse the shared character-list container style"
+    favorites = component[component.index(start_marker):component.index(end_marker)]
+    for token in [
+        'class="wc-list__item"',
+        'class="wc-list__elem"',
+        'class="wc-list__name"',
+        'ELEMENT_ICONS[elementOf(character)]',
+        "'wc-list__item--active': character.id === store.selectedCharacterId",
+    ]:
+        assert token in favorites, f"favorite list item must reuse shared character-list styling: {token}"
 
 
 def test_favorite_mode_hides_list_pagination():

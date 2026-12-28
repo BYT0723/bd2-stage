@@ -33,6 +33,7 @@ CASES = [
     fav.test_wallpaper_picker_behavior,
     fav.test_wallpaper_picker_contracts,
     fav.test_timer_toggle_active_contrast,
+    fav.test_favorite_list_matches_character_list_style,
     fav.test_favorite_mode_hides_list_pagination,
     now_playing.test_now_playing_behavior,
     now_playing.test_now_playing_contracts,
