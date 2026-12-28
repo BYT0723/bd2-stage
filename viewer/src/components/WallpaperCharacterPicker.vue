@@ -2,7 +2,6 @@
   <div class="wc-row bd2-pick-row">
     <div class="wc-row__label">
       <span>{{ t('panelTitle') === 'Stage Settings' ? 'Character' : (store.nameLang === 'ja' ? 'キャラクター' : '角色选择') }}</span>
-      <em>本地素材</em>
     </div>
     <div class="wc-seg" role="group" :aria-label="translate(store.nameLang, 'langGroup')">
       <span class="wc-seg__thumb" :style="{ transform: `translateX(${languageIndex * 100}%)` }"></span>

@@ -59,7 +59,7 @@
       </button>
       <div
         id="bd2-group-stage-0"
-        class="wc-row bd2-group-start"
+        class="wc-row wc-row--slider bd2-group-start"
         data-bd2-group="stage"
         data-bd2-group-member="stage"
         role="group"
@@ -89,7 +89,7 @@
           @input="store.roleScale = clampNumber(Number(($event.target as HTMLInputElement).value), 0.5, 2)"
         />
       </div>
-      <div id="bd2-group-stage-1" class="wc-row" data-bd2-group-member="stage">
+      <div id="bd2-group-stage-1" class="wc-row wc-row--slider" data-bd2-group-member="stage">
         <div class="wc-row__label">
           <span>水平位置</span>
           <span class="wc-numwrap">
@@ -114,7 +114,7 @@
           @input="store.roleOffsetX = parseOffsetPercent(($event.target as HTMLInputElement).value) ?? 0"
         />
       </div>
-      <div id="bd2-group-stage-2" class="wc-row" data-bd2-group-member="stage">
+      <div id="bd2-group-stage-2" class="wc-row wc-row--slider" data-bd2-group-member="stage">
         <div class="wc-row__label">
           <span>垂直位置</span>
           <span class="wc-numwrap">
@@ -139,7 +139,7 @@
           @input="store.roleOffsetY = parseOffsetPercent(($event.target as HTMLInputElement).value) ?? 0"
         />
       </div>
-      <div id="bd2-group-stage-3" class="wc-row" data-bd2-group-member="stage">
+      <div id="bd2-group-stage-3" class="wc-row wc-row--seg" data-bd2-group-member="stage">
         <div class="wc-row__label"><span>舞台主题 (Stage Theme)</span></div>
         <div class="wc-seg bd2-stage-theme-seg" role="group" aria-label="舞台主题">
           <button
@@ -150,8 +150,9 @@
             :class="{ 'wc-seg__btn--active': store.stageTheme === option.value }"
             :data-stage-theme-option="option.value"
             :aria-pressed="store.stageTheme === option.value"
+            :aria-label="option.label"
             @click="store.stageTheme = option.value"
-          >{{ option.label }}</button>
+          >{{ store.compactPanelEnabled ? option.compactLabel : option.label }}</button>
         </div>
       </div>
 
@@ -171,7 +172,7 @@
       </button>
       <div
         id="bd2-group-sound-0"
-        class="wc-row bd2-group-start"
+        class="wc-row wc-row--slider bd2-group-start"
         data-bd2-group="sound"
         data-bd2-group-member="sound"
         role="group"
@@ -201,7 +202,7 @@
           @input="store.volume = clampNumber(Number(($event.target as HTMLInputElement).value), 0, 1)"
         />
       </div>
-      <div id="bd2-group-sound-1" class="wc-row" data-bd2-group-member="sound">
+      <div id="bd2-group-sound-1" class="wc-row wc-row--seg" data-bd2-group-member="sound">
         <div class="wc-row__label"><span>语音 (Voice)</span></div>
         <div class="wc-seg bd2-voice-seg" role="group" aria-label="voice language">
           <button
@@ -215,7 +216,7 @@
           >{{ option.label }}</button>
         </div>
       </div>
-      <div id="bd2-group-sound-2" class="wc-row bd2-fps-row" data-bd2-fps="active" data-bd2-group-member="sound">
+      <div id="bd2-group-sound-2" class="wc-row wc-row--seg bd2-fps-row" data-bd2-fps="active" data-bd2-group-member="sound">
         <div class="wc-row__label"><span>活动帧率 (FPS)</span></div>
         <div class="wc-seg bd2-fps-seg" role="group" aria-label="fps active">
           <button
@@ -230,7 +231,7 @@
           >{{ option.label }}</button>
         </div>
       </div>
-      <div id="bd2-group-sound-3" class="wc-row bd2-fps-row" data-bd2-fps="idle" data-bd2-group-member="sound">
+      <div id="bd2-group-sound-3" class="wc-row wc-row--seg bd2-fps-row" data-bd2-fps="idle" data-bd2-group-member="sound">
         <div class="wc-row__label"><span>静止帧率 (Idle FPS)</span></div>
         <div class="wc-seg bd2-fps-seg" role="group" aria-label="fps idle">
           <button
@@ -262,7 +263,7 @@
       </button>
       <div
         id="bd2-group-panel-0"
-        class="wc-row bd2-group-start"
+        class="wc-row wc-row--slider bd2-group-start"
         data-bd2-group="panel"
         data-bd2-group-member="panel"
         role="group"
@@ -364,10 +365,10 @@ const fpsOptions: Array<{ value: 'refresh' | 30 | 60; label: string }> = [
   { value: 60, label: '60' },
   { value: 'refresh', label: '跟随' },
 ]
-const stageThemeOptions: Array<{ value: StageThemePreference; label: string }> = [
-  { value: 'auto', label: '跟随系统' },
-  { value: 'ink', label: '深色墨金' },
-  { value: 'paper', label: '浅色纸签' },
+const stageThemeOptions: Array<{ value: StageThemePreference; label: string; compactLabel: string }> = [
+  { value: 'auto', label: '跟随系统', compactLabel: '跟随' },
+  { value: 'ink', label: '深色墨金', compactLabel: '墨金' },
+  { value: 'paper', label: '浅色纸签', compactLabel: '纸签' },
 ]
 
 const groups = reactive(loadWallpaperGroups())

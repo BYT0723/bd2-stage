@@ -139,7 +139,11 @@ def test_wallpaper_controls_contracts():
     assert "舞台主题" in panel
     assert "store.stageTheme" in panel
     assert "跟随系统" in panel and "深色墨金" in panel and "浅色纸签" in panel
+    assert "store.compactPanelEnabled ? option.compactLabel : option.label" in panel
     assert ':aria-pressed="store.stageTheme === option.value"' in panel
+    # Local-only project: drop the redundant local-assets badge.
+    assert "本地素材" not in picker
+    assert ".bd2-pick-row>.wc-row__label>em" not in legacy
 
     # Stage/panel controls and raw-percent offset handling.
     assert "角色缩放" in panel and "水平位置" in panel and "垂直位置" in panel
@@ -157,6 +161,16 @@ def test_wallpaper_controls_contracts():
             assert line.startswith('.wallpaper-root[data-compact-panel="on"] '), (
                 f"compact rule must be scoped to enabled state: {line}"
             )
+    # Compact mode also tightens non-picker rows: inline sliders, inline segments, switches.
+    for class_name in ("wc-row--slider", "wc-row--seg"):
+        assert class_name in panel
+    for selector in (
+        '.wallpaper-root[data-compact-panel="on"] .wc-panel .wc-row.wc-row--slider{',
+        '.wallpaper-root[data-compact-panel="on"] .wc-panel .wc-row.wc-row--seg{',
+        '.wallpaper-root[data-compact-panel="on"] .wc-panel .wc-row.wc-row--inline{',
+    ):
+        assert selector in compact_block
+    assert "display:contents" in compact_block
     assert "store.compactPanelEnabled" in panel
     assert "Math.min(380" in panel and "Math.min(340" in panel
 
