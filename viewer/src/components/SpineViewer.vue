@@ -190,11 +190,15 @@ let compositeFrameHandle: number | null = null
 const CHARACTER_CLICK_DRAG_THRESHOLD = 6
 const CHARACTER_IDLE_ANIMATION = 'idle'
 const CHARACTER_MOTION_ANIMATION = 'motion'
+const CHARACTER_AUDIO_PLAY_RETRIES = 2
+const CHARACTER_AUDIO_RETRY_DELAY_MS = 80
 let characterClickCandidate: CharacterClickCandidate | null = null
 let characterAudioPool: CharacterAudioPool | null = null
 const characterAudioPoolCache: HTMLAudioElement[] = []
 let activeCharacterAudio: HTMLAudioElement | null = null
 let nextCharacterAudioIndex = 0
+let characterAudioPlaySequence = 0
+let characterAudioRetryTimer: ReturnType<typeof setTimeout> | null = null
 
 let player: SpinePlayer | null = null
 const carousel = createWallpaperCarousel()
@@ -2016,7 +2020,16 @@ function getSelectedCharacterAudioConfig() {
   }
 }
 
+function cancelCharacterAudioPlay() {
+  characterAudioPlaySequence += 1
+  if (characterAudioRetryTimer !== null) {
+    clearTimeout(characterAudioRetryTimer)
+    characterAudioRetryTimer = null
+  }
+}
+
 function stopCharacterAudio() {
+  cancelCharacterAudioPlay()
   const audio = activeCharacterAudio
   activeCharacterAudio = null
   if (!audio) return
@@ -2086,15 +2099,60 @@ function playNextCharacterAudio() {
   stopCharacterAudio()
   const audio = clips[nextCharacterAudioIndex % clips.length]
   nextCharacterAudioIndex = (nextCharacterAudioIndex + 1) % clips.length
+  const sequence = characterAudioPlaySequence
   activeCharacterAudio = audio
   try {
     audio.currentTime = 0
   } catch {
     // play() will begin at the start when metadata has not loaded yet.
   }
-  void audio.play().catch(() => {
-    if (activeCharacterAudio === audio) activeCharacterAudio = null
+  attemptCharacterAudioPlay(audio, sequence, 0)
+}
+
+function formatCharacterAudioError(error: unknown) {
+  if (error instanceof Error) return `${error.name}: ${error.message}`
+  return String(error)
+}
+
+function attemptCharacterAudioPlay(audio: HTMLAudioElement, sequence: number, attempt: number) {
+  let playback: Promise<void>
+  try {
+    playback = audio.play()
+  } catch (error) {
+    handleCharacterAudioPlayError(audio, sequence, attempt, error)
+    return
+  }
+  void playback.catch(error => {
+    handleCharacterAudioPlayError(audio, sequence, attempt, error)
   })
+}
+
+function handleCharacterAudioPlayError(
+  audio: HTMLAudioElement,
+  sequence: number,
+  attempt: number,
+  error: unknown,
+) {
+  if (sequence !== characterAudioPlaySequence) return
+  const message = formatCharacterAudioError(error)
+  if (attempt < CHARACTER_AUDIO_PLAY_RETRIES) {
+    console.warn(
+      `[wallpaper] 语音播放失败，重试 ${attempt + 1}/${CHARACTER_AUDIO_PLAY_RETRIES}（${message}）：${audio.src}`,
+    )
+    characterAudioRetryTimer = setTimeout(() => {
+      characterAudioRetryTimer = null
+      if (sequence !== characterAudioPlaySequence || activeCharacterAudio !== audio) return
+      try {
+        audio.currentTime = 0
+      } catch {
+        // Metadata may not be ready yet; play from the default position.
+      }
+      attemptCharacterAudioPlay(audio, sequence, attempt + 1)
+    }, CHARACTER_AUDIO_RETRY_DELAY_MS)
+    return
+  }
+  console.warn(`[wallpaper] 语音播放失败（${message}）：${audio.src}`)
+  if (activeCharacterAudio === audio) activeCharacterAudio = null
 }
 
 function canTriggerCharacterMotion() {

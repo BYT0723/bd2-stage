@@ -100,6 +100,31 @@ def test_wallpaper_viewer_core_contracts():
     assert "audioName}_${index}.webm" not in viewer
     assert "scale: char.parseScale" not in viewer
 
+    # Audio playback guards rapid clicks and retries transient play rejections.
+    play_audio = viewer[
+        viewer.index("function playNextCharacterAudio"):
+        viewer.index("function canTriggerCharacterMotion")
+    ]
+    assert "CHARACTER_AUDIO_PLAY_RETRIES" in viewer
+    assert "characterAudioPlaySequence" in viewer
+    assert "clearTimeout" in viewer
+    assert "setTimeout" in play_audio
+    assert "audio.play()" in play_audio
+    assert ".catch(" in play_audio
+    assert "console.warn" in play_audio
+    assert "语音播放失败" in play_audio
+    assert "error.name" in play_audio and "error.message" in play_audio
+    assert "sequence !== characterAudioPlaySequence" in play_audio
+    assert "if (sequence !== characterAudioPlaySequence) return" in play_audio
+    assert "if (sequence !== characterAudioPlaySequence || activeCharacterAudio !== audio) return" in play_audio
+    assert "attempt < CHARACTER_AUDIO_PLAY_RETRIES" in play_audio
+    assert "activeCharacterAudio !== audio" in play_audio
+    stop_audio = viewer[
+        viewer.index("function stopCharacterAudio"):
+        viewer.index("function clearCharacterAudioPool")
+    ]
+    assert "cancelCharacterAudioPlay()" in stop_audio
+
     # WebGL canvas/context reuse and perf settings.
     assert "__bd2SpineCanvas" in player
     assert "antialias: false" in player
