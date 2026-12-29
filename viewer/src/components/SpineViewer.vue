@@ -192,6 +192,7 @@ const CHARACTER_IDLE_ANIMATION = 'idle'
 const CHARACTER_MOTION_ANIMATION = 'motion'
 const CHARACTER_AUDIO_PLAY_RETRIES = 2
 const CHARACTER_AUDIO_RETRY_DELAY_MS = 80
+const CHARACTER_AUDIO_PLAY_TIMEOUT_MS = 1500
 let characterClickCandidate: CharacterClickCandidate | null = null
 let characterAudioPool: CharacterAudioPool | null = null
 const characterAudioPoolCache: HTMLAudioElement[] = []
@@ -199,6 +200,7 @@ let activeCharacterAudio: HTMLAudioElement | null = null
 let nextCharacterAudioIndex = 0
 let characterAudioPlaySequence = 0
 let characterAudioRetryTimer: ReturnType<typeof setTimeout> | null = null
+let characterAudioPlayTimeout: ReturnType<typeof setTimeout> | null = null
 
 let player: SpinePlayer | null = null
 const carousel = createWallpaperCarousel()
@@ -2026,6 +2028,10 @@ function cancelCharacterAudioPlay() {
     clearTimeout(characterAudioRetryTimer)
     characterAudioRetryTimer = null
   }
+  if (characterAudioPlayTimeout !== null) {
+    clearTimeout(characterAudioPlayTimeout)
+    characterAudioPlayTimeout = null
+  }
 }
 
 function stopCharacterAudio() {
@@ -2114,17 +2120,37 @@ function formatCharacterAudioError(error: unknown) {
   return String(error)
 }
 
+function reloadCharacterAudioElement(audio: HTMLAudioElement) {
+  const url = audio.src
+  audio.pause()
+  if (!url) return
+  audio.removeAttribute('src')
+  audio.preload = 'none'
+  audio.src = url
+  audio.volume = normalizeAudioVolume(store.volume)
+}
+
 function attemptCharacterAudioPlay(audio: HTMLAudioElement, sequence: number, attempt: number) {
+  let settled = false
+  const timer = setTimeout(() => {
+    finish(new Error(`播放超时（${CHARACTER_AUDIO_PLAY_TIMEOUT_MS}ms）`))
+  }, CHARACTER_AUDIO_PLAY_TIMEOUT_MS)
+  characterAudioPlayTimeout = timer
+  function finish(error?: unknown) {
+    if (settled) return
+    settled = true
+    clearTimeout(timer)
+    if (characterAudioPlayTimeout === timer) characterAudioPlayTimeout = null
+    if (error !== undefined) handleCharacterAudioPlayError(audio, sequence, attempt, error)
+  }
   let playback: Promise<void>
   try {
     playback = audio.play()
   } catch (error) {
-    handleCharacterAudioPlayError(audio, sequence, attempt, error)
+    finish(error)
     return
   }
-  void playback.catch(error => {
-    handleCharacterAudioPlayError(audio, sequence, attempt, error)
-  })
+  void playback.then(() => finish()).catch(error => finish(error))
 }
 
 function handleCharacterAudioPlayError(
@@ -2139,6 +2165,7 @@ function handleCharacterAudioPlayError(
     console.warn(
       `[wallpaper] 语音播放失败，重试 ${attempt + 1}/${CHARACTER_AUDIO_PLAY_RETRIES}（${message}）：${audio.src}`,
     )
+    reloadCharacterAudioElement(audio)
     characterAudioRetryTimer = setTimeout(() => {
       characterAudioRetryTimer = null
       if (sequence !== characterAudioPlaySequence || activeCharacterAudio !== audio) return
@@ -2152,6 +2179,7 @@ function handleCharacterAudioPlayError(
     return
   }
   console.warn(`[wallpaper] 语音播放失败（${message}）：${audio.src}`)
+  reloadCharacterAudioElement(audio)
   if (activeCharacterAudio === audio) activeCharacterAudio = null
 }
 

@@ -119,6 +119,11 @@ def test_wallpaper_viewer_core_contracts():
     assert "if (sequence !== characterAudioPlaySequence || activeCharacterAudio !== audio) return" in play_audio
     assert "attempt < CHARACTER_AUDIO_PLAY_RETRIES" in play_audio
     assert "activeCharacterAudio !== audio" in play_audio
+    assert "CHARACTER_AUDIO_PLAY_TIMEOUT_MS" in play_audio
+    assert "播放超时" in play_audio
+    assert "reloadCharacterAudioElement" in play_audio
+    assert "removeAttribute('src')" in play_audio
+    assert "characterAudioPlayTimeout === timer" in play_audio
     stop_audio = viewer[
         viewer.index("function stopCharacterAudio"):
         viewer.index("function clearCharacterAudioPool")
