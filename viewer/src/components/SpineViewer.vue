@@ -44,6 +44,7 @@
     </div>
     <div ref="viewerWrapper" class="relative w-full h-full">
       <WallpaperPixiStage :enabled="store.pixiStageEnabled" />
+      <div class="absolute inset-0 z-10 pointer-events-none" data-bd2-spine-host></div>
       <div ref="container" class="absolute inset-0 z-10"></div>
       <canvas ref="overlayCanvas" class="absolute inset-0 z-20 pointer-events-none"></canvas>
       <div class="character-hit-layer pointer-events-auto absolute inset-0 z-30" @pointerdown="onViewerPointerDown"></div>
@@ -68,7 +69,7 @@
   </div>
 </template>
 <script setup lang="ts">
-import { ref, watch, nextTick, onMounted, onBeforeUnmount, computed } from 'vue'
+import { ref, watch, onMounted, onBeforeUnmount, computed } from 'vue'
 import { useCharacterStore } from '@/stores/characterStore'
 import { useSettingsStore } from '@/stores/settingsStore'
 import {
@@ -96,7 +97,7 @@ import {
 import type { Animation, SceneRenderer, Slot } from '@esotericsoftware/spine-player'
 import type { SpinePlayerInternal } from '@/types/spine-player-internal'
 import { normalizeAudioVolume } from '@/utils/wallpaperLayers'
-import { installWallpaperSpinePlayer } from '@/utils/wallpaperSpinePlayer'
+import { captureWallpaperCarouselScene, installWallpaperSpinePlayer } from '@/utils/wallpaperSpinePlayer'
 import { createWallpaperCarousel } from '@/utils/wallpaperCarousel'
 import WallpaperPixiStage from '@/components/WallpaperPixiStage.vue'
 import cutsceneComposites, {
@@ -1780,6 +1781,7 @@ watch(() => store.selectedCharacterId, () => {
   stopCharacterAudio()
   if (player) (player as unknown as SpinePlayerInternal).drawFrame(false)
   carousel.swap(viewerWrapper.value)
+  if (player) captureWallpaperCarouselScene(player)
   if (exportingAnimation) {
     cancelExport = true
   }

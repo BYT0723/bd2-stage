@@ -24,3 +24,15 @@
 - [x] Add glass rect helpers and compositor rounded-rect blur shader
 - [x] Remove CSS backdrop-filter rules from panel/HUD and update tests
 - [x] Verify panel/HUD visuals and WebKit CPU; update docs and preview
+
+
+# Todo: WebGL Carousel Transition
+
+- [x] Add carousel transition layer + 2D slide/scale/fade card helpers/controller
+- [x] Capture old scene FBO and composite affine old/new slide cards in compositor shader
+- [x] Update tests/docs, verify browser transition, refresh preview, run gates and commit
+
+# Todo: Stable Spine Canvas Host
+
+- [x] Add permanent `[data-bd2-spine-host]` layer and adopt shared canvas into it
+- [x] Update contracts/spec, verify repeated switches keep canvas connected, refresh preview and gates

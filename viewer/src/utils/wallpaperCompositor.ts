@@ -3,6 +3,15 @@ import { useCharacterStore } from '@/stores/characterStore'
 import { GLASS_HUD, GLASS_PANEL, glassRegionFromRect, type GlassRegion } from '@/utils/wallpaperGlass'
 import { resolveStageTheme } from '@/utils/wallpaperStage'
 import { getStageFrame } from '@/utils/wallpaperStageLayer'
+import { CAROUSEL_IN_MS, carouselInCard, carouselOutCard } from '@/utils/wallpaperCarousel'
+import {
+  endCarouselTransition,
+  getCarouselSnapshot,
+  getCarouselTransition,
+  isCarouselTransitionActive,
+  releaseCarouselSnapshot,
+  setCarouselSnapshot,
+} from '@/utils/wallpaperCarouselLayer'
 import {
   REFLECTION_DELAY,
   REFLECTION_FPS_TOLERANCE,
@@ -55,6 +64,12 @@ uniform float uFootNorm;
 uniform float uStripNorm;
 uniform float uOpacity;
 uniform float uSaturate;
+uniform float uCarouselActive;
+uniform sampler2D uCarousel;
+uniform vec3 uCarouselOldTransform;
+uniform vec3 uCarouselNewTransform;
+uniform vec4 uCarouselOldParams;
+uniform vec4 uCarouselNewParams;
 uniform vec2 uBlurUv;
 uniform vec2 uViewportCss;
 uniform vec4 uGlass0Rect;
@@ -81,7 +96,34 @@ vec4 reflectionSample(vec2 uv) {
   return color * 0.0625;
 }
 
+vec4 carouselCard(sampler2D tex, vec3 transform, vec4 params, vec2 uv) {
+  vec2 origin = vec2(0.52, 0.58);
+  vec2 screen = vec2(uv.x, 1.0 - uv.y);
+  vec2 source = origin + (screen - origin - transform.xy) / max(transform.z, 0.0001);
+  if (source.x < 0.0 || source.x > 1.0 || source.y < 0.0 || source.y > 1.0) return vec4(0.0);
+  vec4 card = texture2D(tex, vec2(source.x, 1.0 - source.y));
+  return vec4(card.rgb * params.y * params.x, card.a * params.x);
+}
+
+vec4 overCard(vec4 top, vec4 bottom) {
+  return vec4(
+    top.rgb + bottom.rgb * (1.0 - top.a),
+    top.a + bottom.a * (1.0 - top.a)
+  );
+}
+
 vec4 composePixel(vec2 uv) {
+  vec4 stage = uStageEnabled > 0.5 ? texture2D(uStage, vec2(uv.x, 1.0 - uv.y)) : vec4(0.0);
+  if (uCarouselActive > 0.5) {
+    vec4 base = stage;
+    if (uCarouselNewParams.z > 0.5) {
+      base = overCard(carouselCard(uScene, uCarouselNewTransform, uCarouselNewParams, uv), base);
+    }
+    if (uCarouselOldParams.z > 0.5) {
+      base = overCard(carouselCard(uCarousel, uCarouselOldTransform, uCarouselOldParams, uv), base);
+    }
+    return base;
+  }
   vec4 scene = texture2D(uScene, uv);
   vec4 reflection = vec4(0.0);
   float yTop = 1.0 - uv.y;
@@ -95,7 +137,6 @@ vec4 composePixel(vec2 uv) {
     float fadedAlpha = alpha * uOpacity;
     reflection = vec4(color * fadedAlpha, fadedAlpha);
   }
-  vec4 stage = uStageEnabled > 0.5 ? texture2D(uStage, vec2(uv.x, 1.0 - uv.y)) : vec4(0.0);
   vec4 reflectionOverStage = vec4(
     reflection.rgb + stage.rgb * (1.0 - reflection.a),
     reflection.a + stage.a * (1.0 - reflection.a)
@@ -234,9 +275,11 @@ export class WallpaperCompositor {
     if (this.disposed || this.unavailable || !scene || gl.isContextLost()) return
     try {
       gl.bindFramebuffer(gl.FRAMEBUFFER, scene.framebuffer)
-      this.updateGeometry(now)
-      this.updateReflection(now)
-      this.drawComposite()
+      if (!isCarouselTransitionActive()) {
+        this.updateGeometry(now)
+        this.updateReflection(now)
+      }
+      this.drawComposite(now)
     } catch (error) {
       this.warnOnce(error)
     } finally {
@@ -249,6 +292,36 @@ export class WallpaperCompositor {
   abortFrame(): void {
     if (this.gl.isContextLost()) return
     this.gl.bindFramebuffer(this.gl.FRAMEBUFFER, null)
+  }
+
+  captureCarouselScene(): void {
+    const gl = this.gl
+    const strip = this.stripProgram
+    const scene = this.scene
+    if (!strip || !scene || this.disposed || this.unavailable || gl.isContextLost()) return
+    if (!isCarouselTransitionActive()) return
+    let target: Target | null = null
+    let transferred = false
+    try {
+      target = this.createTarget(this.width, this.height)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer)
+      gl.viewport(0, 0, target.width, target.height)
+      gl.disable(gl.BLEND)
+      gl.disable(gl.DEPTH_TEST)
+      gl.disable(gl.SCISSOR_TEST)
+      gl.colorMask(true, true, true, true)
+      gl.useProgram(strip.program)
+      this.drawTarget(strip, scene.texture, 1, 1)
+      setCarouselSnapshot({ gl, framebuffer: target.framebuffer, texture: target.texture })
+      transferred = true
+    } catch {
+      // Keep the normal scene path if the snapshot cannot be allocated.
+    } finally {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+      gl.activeTexture(gl.TEXTURE0)
+      gl.bindTexture(gl.TEXTURE_2D, null)
+      if (target && !transferred) this.deleteTarget(target)
+    }
   }
 
   dispose(): void {
@@ -292,6 +365,12 @@ export class WallpaperCompositor {
       'uStripNorm',
       'uOpacity',
       'uSaturate',
+      'uCarouselActive',
+      'uCarousel',
+      'uCarouselOldTransform',
+      'uCarouselNewTransform',
+      'uCarouselOldParams',
+      'uCarouselNewParams',
       'uBlurUv',
       'uViewportCss',
       'uGlass0Rect',
@@ -306,6 +385,7 @@ export class WallpaperCompositor {
   }
 
   private recreateResources(): void {
+    releaseCarouselSnapshot()
     this.deleteTarget(this.reflection)
     this.reflection = null
     this.deleteTarget(this.scene)
@@ -587,7 +667,7 @@ export class WallpaperCompositor {
     this.unbindQuad(info.attrib)
   }
 
-  private drawComposite(): void {
+  private drawComposite(now: number): void {
     const gl = this.gl
     const composite = this.compositeProgram
     const scene = this.scene
@@ -595,10 +675,23 @@ export class WallpaperCompositor {
     const store = this.getStore()
     const reduced = this.reducedMotion()
     const geometry = this.geometry
-    const useReflection = !!geometry && this.geometryReady && !!this.reflection && this.reflectionHasFrame && !reduced
     const style = reflectionThemeStyle(resolveStageTheme(store.stageTheme ?? 'auto', !!this.prefersLightQuery?.matches))
     const displayWidth = Math.max(1, this.canvas.clientWidth || this.width)
     const displayHeight = Math.max(1, this.canvas.clientHeight || this.height)
+    let transition = getCarouselTransition()
+    if (transition.active && transition.inStart !== null && now - transition.inStart >= CAROUSEL_IN_MS) {
+      endCarouselTransition()
+      transition = getCarouselTransition()
+    }
+    const carouselActive = transition.active
+    const snapshot = carouselActive ? getCarouselSnapshot() : null
+    const oldCard = carouselActive && snapshot
+      ? carouselOutCard(transition.direction, now - transition.outStart)
+      : null
+    const newCard = carouselActive && transition.inStart !== null
+      ? carouselInCard(transition.direction, now - transition.inStart)
+      : null
+    const useReflection = !!geometry && this.geometryReady && !!this.reflection && this.reflectionHasFrame && !reduced && !carouselActive
     const stripNorm = geometry?.stripNorm ?? REFLECTION_STRIP
     const stripDisplayHeight = Math.max(1, displayHeight * stripNorm)
     const blurUvX = style.blurPx / displayWidth
@@ -624,6 +717,14 @@ export class WallpaperCompositor {
     gl.bindTexture(gl.TEXTURE_2D, stageFrame?.texture ?? this.fallbackTexture)
     gl.uniform1i(composite.uniforms.uStage, 2)
     gl.uniform1f(composite.uniforms.uStageEnabled, stageFrame ? 1 : 0)
+    gl.activeTexture(gl.TEXTURE3)
+    gl.bindTexture(gl.TEXTURE_2D, snapshot?.texture ?? this.fallbackTexture)
+    gl.uniform1i(composite.uniforms.uCarousel, 3)
+    gl.uniform1f(composite.uniforms.uCarouselActive, carouselActive ? 1 : 0)
+    gl.uniform3f(composite.uniforms.uCarouselOldTransform, oldCard?.offsetX ?? 0, 0, oldCard?.scale ?? 1)
+    gl.uniform3f(composite.uniforms.uCarouselNewTransform, newCard?.offsetX ?? 0, 0, newCard?.scale ?? 1)
+    gl.uniform4f(composite.uniforms.uCarouselOldParams, oldCard?.opacity ?? 0, oldCard?.brightness ?? 1, oldCard ? 1 : 0, 0)
+    gl.uniform4f(composite.uniforms.uCarouselNewParams, newCard?.opacity ?? 0, newCard?.brightness ?? 1, newCard ? 1 : 0, 0)
     gl.uniform1f(composite.uniforms.uFootNorm, geometry?.footNorm ?? 0)
     gl.uniform1f(composite.uniforms.uStripNorm, geometry?.stripNorm ?? 1)
     gl.uniform1f(composite.uniforms.uOpacity, style.opacity)
@@ -636,6 +737,8 @@ export class WallpaperCompositor {
     this.bindQuad(composite.attrib)
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
     this.unbindQuad(composite.attrib)
+    gl.activeTexture(gl.TEXTURE3)
+    gl.bindTexture(gl.TEXTURE_2D, null)
     gl.activeTexture(gl.TEXTURE2)
     gl.bindTexture(gl.TEXTURE_2D, null)
     gl.activeTexture(gl.TEXTURE1)

@@ -1,6 +1,7 @@
 import { ManagedWebGLRenderingContext, SceneRenderer, LoadingScreen, AssetManager, SpinePlayer } from '@esotericsoftware/spine-player'
 import { WallpaperCompositor } from '@/utils/wallpaperCompositor'
 import { registerSharedStageContext } from '@/utils/wallpaperStageLayer'
+import { isCarouselTransitionActive } from '@/utils/wallpaperCarouselLayer'
 
 type WallpaperPlayer = {
   config: {
@@ -47,6 +48,11 @@ const compositors = new WeakMap<object, WallpaperCompositor>()
  * buffers that the 2D wallpaper renderer never uses. The upstream player creates a
  * fresh context for every character, which leaks GPU memory on long sessions.
  */
+export function captureWallpaperCarouselScene(player: unknown): void {
+  if (!player) return
+  compositors.get(player as object)?.captureCarouselScene()
+}
+
 export function installWallpaperSpinePlayer(): void {
   if (installed || typeof window === 'undefined') return
   installed = true
@@ -58,7 +64,7 @@ export function installWallpaperSpinePlayer(): void {
   proto.drawFrame = function drawFrameWallpaper(this: WallpaperPlayer, requestNextFrame?: boolean): void {
     const context = this.context
     const renderer = this.sceneRenderer
-    if (this.disposed || this.error || !this.skeleton || !context || !renderer || !this.canvas) {
+    if (this.disposed || this.error || (!this.skeleton && !isCarouselTransitionActive()) || !context || !renderer || !this.canvas) {
       originalDrawFrame.call(this, requestNextFrame)
       return
     }
@@ -98,7 +104,24 @@ export function installWallpaperSpinePlayer(): void {
       compositors.delete(key)
       compositor.dispose()
     }
-    originalDispose.call(this)
+    const canvas = this.canvas
+    if (!canvas) {
+      originalDispose.call(this)
+      return
+    }
+    // Upstream dispose zeroes canvas.width/height, which wipes the shared
+    // WebGL drawing buffer (stage included) during a character switch. Shadow
+    // the attributes for this call so the backing store stays intact.
+    const width = canvas.width
+    const height = canvas.height
+    Object.defineProperty(canvas, 'width', { configurable: true, writable: true, value: width })
+    Object.defineProperty(canvas, 'height', { configurable: true, writable: true, value: height })
+    try {
+      originalDispose.call(this)
+    } finally {
+      delete (canvas as unknown as Record<string, unknown>).width
+      delete (canvas as unknown as Record<string, unknown>).height
+    }
   }
 
   proto.initialize = function initializeWallpaper(this: WallpaperPlayer): void {
@@ -111,18 +134,28 @@ export function installWallpaperSpinePlayer(): void {
     }
 
     try {
-      let canvas = dom.querySelector('canvas.spine-player-canvas') as HTMLCanvasElement | null
-      if (!canvas) throw new Error('Spine player canvas not found')
+      const generated = dom.querySelector('canvas.spine-player-canvas') as HTMLCanvasElement | null
+      if (!generated) throw new Error('Spine player canvas not found')
       const holder = window as unknown as { __bd2SpineCanvas?: HTMLCanvasElement }
-      const shared = holder.__bd2SpineCanvas
-      if (shared && shared !== canvas) {
-        shared.className = canvas.className
-        shared.setAttribute('style', canvas.getAttribute('style') || 'display:block;width:100%;height:100%')
-        canvas.replaceWith(shared)
-        canvas = shared
-      } else if (!shared) {
-        holder.__bd2SpineCanvas = canvas
+      const shared = holder.__bd2SpineCanvas ?? generated
+      holder.__bd2SpineCanvas = shared
+
+      // Keep the shared canvas in a stable host outside the disposable player DOM,
+      // so replacing a SpinePlayer never detaches it from the page and flashes.
+      const containerEl = dom.parentElement
+      const root = containerEl?.parentElement
+      let host = root?.querySelector<HTMLElement>('[data-bd2-spine-host]') ?? null
+      if (!host && root && containerEl) {
+        host = document.createElement('div')
+        host.setAttribute('data-bd2-spine-host', '')
+        host.className = 'absolute inset-0 z-10 pointer-events-none'
+        root.insertBefore(host, containerEl)
       }
+      shared.className = generated.className || 'spine-player-canvas'
+      shared.setAttribute('style', generated.getAttribute('style') || 'display:block;width:100%;height:100%')
+      if (generated !== shared) generated.remove()
+      if (host && shared.parentElement !== host) host.appendChild(shared)
+      const canvas = shared
 
       this.canvas = canvas
       this.context = new ManagedWebGLRenderingContext(canvas, {

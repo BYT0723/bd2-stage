@@ -270,11 +270,17 @@ def test_webgl_context_reuse_and_memory_patches():
     player = (VIEWER / "src" / "utils" / "wallpaperSpinePlayer.ts").read_text()
     viewer = (VIEWER / "src" / "components" / "SpineViewer.vue").read_text()
     carousel = (VIEWER / "src" / "utils" / "wallpaperCarousel.ts").read_text()
+    carousel_layer = (VIEWER / "src" / "utils" / "wallpaperCarouselLayer.ts").read_text()
     assert "__bd2SpineCanvas" in player
-    assert "canvas.replaceWith(shared)" in player
+    assert "data-bd2-spine-host" in viewer
+    assert "querySelector<HTMLElement>('[data-bd2-spine-host]')" in player
+    assert "host.appendChild(shared)" in player
+    assert "canvas.replaceWith(shared)" not in player
     assert "antialias: false" in player and "depth: false" in player
     assert "WEBGL_lose_context" not in player
-    assert "releaseSnapshot" in carousel and "canvas.width = 0" in carousel and "canvas.height = 0" in carousel
+    assert "endCarouselTransition" in carousel
+    assert "releaseCarouselSnapshot" in carousel_layer and "deleteTexture" in carousel_layer
+    assert "canvas.width = 0" not in carousel and "drawImage" not in carousel
     assert "if (!store.selectedLayerName || !store.layerSelectionEnabled)" in viewer
     assert "hidden.width = 0" in viewer and "hidden.height = 0" in viewer
     assert "scale: char.parseScale" not in viewer

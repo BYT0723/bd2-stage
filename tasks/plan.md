@@ -114,3 +114,30 @@ Remove the remaining CSS `backdrop-filter` blur passes from the panel and HUD an
 
 - [x] Delta spec, README, plan/todo updates.
 - [x] Refresh `preview.png`, run gates, commit.
+
+
+# Implementation Plan: WebGL Carousel Transition
+
+Source spec: `docs/specs/SPEC-carousel-webgl.md`
+
+## Architecture Decisions
+
+- Keep a module-level transition state + snapshot target in `wallpaperCarouselLayer.ts` so it survives disposal of the old compositor and creation of the new one on the shared context.
+- Snapshot the old scene FBO with a full-strip copy shader before teardown; render old/new character textures as 2D affine slide/scale/fade cards over the static stage in `WallpaperCompositor` (no perspective/rotateY, so proportions stay normal).
+- Remove DOM snapshot/WAAPI container transforms; carousel controller keeps random direction, hit lock, FPS boost, hold fallback, reduced-motion gate, and cleanup.
+
+## Task List
+
+- [x] Task 1: Add carousel transition layer and pure slide/scale/fade card timing helpers; rewrite carousel controller and tests.
+- [x] Task 2: Add compositor snapshot capture, affine card shader composition, wrapper capture hook, and SpineViewer integration.
+- [x] Task 3: Update contracts/docs, verify runtime/visuals, rebuild, refresh `preview.png`, commit.
+
+### Checkpoint
+
+- [x] `tools/test.py`, `tools/verify.py`, `tools/smoke.py`, `tools/fps_check.py`, type-check, targeted lint, browser checks, perf regression check, preview refresh, and commit.
+
+
+# Implementation Plan: Stable Spine Canvas Host
+
+- Keep the shared Spine canvas in a permanent `data-bd2-spine-host` layer; never let player disposal detach it.
+- Update source contracts; verify repeated switches keep the same connected canvas and no console/WebGL errors; refresh preview.
