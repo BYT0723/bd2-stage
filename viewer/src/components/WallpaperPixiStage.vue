@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Source: https://github.com/pixijs/pixijs/blob/dev/src/app/__docs__/app.md
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Application, Container, FillGradient, Graphics } from 'pixi.js'
+import { Application, Container, FillGradient, Graphics, RenderTexture } from 'pixi.js'
 import { useReducedMotion } from '@/composables/useReducedMotion'
 import { useResolvedStageTheme } from '@/composables/useStageTheme'
 import { useCharacterStore } from '@/stores/characterStore'
@@ -19,17 +19,20 @@ import {
   type StageNightPalette,
   type StageScreenPalette,
   type StageElement,
-  type StageGradientStop,
   type StageParticleMotion,
   type StageParticleSeed,
   type StageTheme,
   type StageThemePalette,
 } from '@/utils/wallpaperStage'
+import {
+  onSharedStageContext,
+  setStageFrameProvider,
+  type SharedStageContext,
+} from '@/utils/wallpaperStageLayer'
 
 const props = withDefaults(defineProps<{ enabled?: boolean }>(), { enabled: true })
 
 const host = ref<HTMLDivElement | null>(null)
-const canvas = ref<HTMLCanvasElement | null>(null)
 const stageState = ref<'pending' | 'ready' | 'fallback'>('pending')
 const stageMotion = ref<'static' | 'animating'>('static')
 const stageElement = ref<StageElement>('none')
@@ -39,9 +42,21 @@ const stageTheme = useResolvedStageTheme()
 const layout = ref(computeStageLayout(store))
 
 let activeApp: Application | null = null
+let renderTexture: RenderTexture | null = null
+let stageGl: SharedStageContext['gl'] | null = null
+let stageWidth = 0
+let stageHeight = 0
+let stageResolution = 1
 let disposed = false
 let hidden = false
 let observer: ResizeObserver | null = null
+let unsubscribeContext: (() => void) | null = null
+let unregisterProvider: (() => void) | null = null
+let rafId = 0
+let lastTickAt = 0
+let sharedCanvas: HTMLCanvasElement | null = null
+let sharedContextLost: ((event: Event) => void) | null = null
+let sharedContextRestored: (() => void) | null = null
 let stageTime = 0
 let backgroundLayer: Graphics | null = null
 let bokehLayer: Graphics | null = null
@@ -683,8 +698,8 @@ function drawScene() {
     !shadowLayer ||
     !glowLayer
   ) return
-  const width = app.screen.width
-  const height = app.screen.height
+  const width = stageWidth
+  const height = stageHeight
   if (!width || !height) return
 
   const palette = resolveStagePalette(stageTheme.value, stageElement.value)
@@ -876,8 +891,8 @@ function updateScene(deltaMs: number, advanceTime = true) {
     }
   }
 
-  const width = app.screen.width
-  const height = app.screen.height
+  const width = stageWidth
+  const height = stageHeight
   dustNodes.forEach((node, index) => {
     const seed = dustSeeds[index]
     if (!seed) return
@@ -926,24 +941,76 @@ function buildScene(app: Application) {
   drawScene()
 }
 
+type PixiStageRenderer = {
+  resetState(): void
+  render(options: { container: unknown; target: RenderTexture; clear: boolean }): void
+  texture: { getGlSource(source: unknown): { texture: WebGLTexture } | null }
+}
+
+function renderStage(): void {
+  const app = activeApp
+  const target = renderTexture
+  if (!app || !target || !stageGl || props.enabled === false || stageGl.isContextLost()) return
+  const renderer = app.renderer as unknown as PixiStageRenderer
+  renderer.resetState()
+  renderer.render({ container: app.stage, target, clear: false })
+  const geometry = (app.renderer as unknown as { geometry?: { resetState?: () => void } }).geometry
+  geometry?.resetState?.()
+}
+
+function stageTexture(): WebGLTexture | null {
+  const app = activeApp
+  const target = renderTexture
+  if (!app || !target || props.enabled === false || stageState.value !== 'ready') return null
+  const renderer = app.renderer as unknown as PixiStageRenderer
+  return renderer.texture.getGlSource(target.source)?.texture ?? null
+}
+
+function stopStageTicker(): void {
+  if (rafId) cancelAnimationFrame(rafId)
+  rafId = 0
+  lastTickAt = 0
+}
+
+function scheduleStageTick(): void {
+  if (!rafId) rafId = requestAnimationFrame(tickStage)
+}
+
+function tickStage(now: number): void {
+  rafId = 0
+  if (!activeApp || stageMotion.value !== 'animating') return
+  const interval = 1000 / STAGE_MAX_FPS
+  if (!lastTickAt) lastTickAt = now - interval
+  const elapsed = now - lastTickAt
+  if (elapsed < interval - 1) {
+    scheduleStageTick()
+    return
+  }
+  lastTickAt = now
+  updateScene(Math.min(elapsed, 250))
+  renderStage()
+  scheduleStageTick()
+}
+
 function redrawScene() {
   drawScene()
-  if (activeApp && stageMotion.value === 'static') activeApp.render()
+  if (activeApp && stageMotion.value === 'static') renderStage()
 }
 
 function applyMotionMode(app: Application | null = activeApp) {
   if (!app) return
   if (shouldAnimateStage(reducedMotion.value, hidden, props.enabled)) {
     stageMotion.value = 'animating'
-    app.start()
+    lastTickAt = 0
+    scheduleStageTick()
     return
   }
   // prefers-reduced-motion / hidden tab: render one static frame and never advance the ticker.
   stageMotion.value = 'static'
-  app.stop()
+  stopStageTicker()
   stageTime = 0
   updateScene(0, false)
-  app.render()
+  renderStage()
 }
 
 function handleVisibilityChange() {
@@ -951,10 +1018,28 @@ function handleVisibilityChange() {
   applyMotionMode()
 }
 
+function readStageResolution(): number {
+  return Math.min(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, 2)
+}
+
+function readStageSize(hostEl: HTMLElement): { width: number; height: number } {
+  return {
+    width: Math.max(1, hostEl.clientWidth || window.innerWidth || 1),
+    height: Math.max(1, hostEl.clientHeight || window.innerHeight || 1),
+  }
+}
+
 function handleResize() {
-  const app = activeApp
-  if (!app) return
-  app.resize()
+  const hostEl = host.value
+  const target = renderTexture
+  if (!hostEl || !activeApp || !target) return
+  const { width, height } = readStageSize(hostEl)
+  const resolution = readStageResolution()
+  if (width === stageWidth && height === stageHeight && resolution === stageResolution) return
+  stageWidth = width
+  stageHeight = height
+  stageResolution = resolution
+  target.resize(width, height, resolution)
   redrawScene()
 }
 
@@ -984,30 +1069,54 @@ watch(
   },
 )
 
-onMounted(async () => {
-  hidden = typeof document !== 'undefined' && document.hidden
-  document.addEventListener('visibilitychange', handleVisibilityChange)
-  layout.value = computeStageLayout(store)
+function releaseSharedContext(app: Application): void {
+  try {
+    const renderer = app.renderer as unknown as {
+      context?: { extensions?: { loseContext?: unknown } }
+    }
+    if (renderer.context?.extensions) renderer.context.extensions.loseContext = null
+  } catch {
+    // Renderer may not have finished initializing.
+  }
+}
+
+function detachSharedContextEvents(): void {
+  if (!sharedCanvas) return
+  if (sharedContextLost) sharedCanvas.removeEventListener('webglcontextlost', sharedContextLost)
+  if (sharedContextRestored) sharedCanvas.removeEventListener('webglcontextrestored', sharedContextRestored)
+  sharedCanvas = null
+  sharedContextLost = null
+  sharedContextRestored = null
+}
+
+async function initStage(shared: SharedStageContext): Promise<void> {
   const hostEl = host.value
-  const canvasEl = canvas.value
-  if (!hostEl || !canvasEl) return
+  if (disposed || activeApp || stageState.value === 'fallback' || !hostEl) return
+  stageGl = shared.gl
+  const { width, height } = readStageSize(hostEl)
+  stageWidth = width
+  stageHeight = height
+  stageResolution = readStageResolution()
 
   const app = new Application()
   try {
     await app.init({
-      canvas: canvasEl,
+      canvas: document.createElement('canvas'),
+      context: shared.gl as WebGL2RenderingContext,
       preference: ['webgl'],
-      resizeTo: hostEl,
+      width,
+      height,
       antialias: true,
       autoDensity: true,
-      resolution: Math.min(window.devicePixelRatio || 1, 2),
+      resolution: stageResolution,
       backgroundAlpha: 0,
       autoStart: false,
     })
   } catch {
     // WebGL unavailable: keep the CSS fallback gradient and never throw.
+    releaseSharedContext(app)
     try {
-      app.destroy()
+      app.destroy({ removeView: false })
     } catch {
       // destroy can throw when init() did not resolve.
     }
@@ -1017,8 +1126,9 @@ onMounted(async () => {
   }
 
   if (disposed) {
+    releaseSharedContext(app)
     try {
-      app.destroy({ removeView: true }, { children: true, texture: true, textureSource: true })
+      app.destroy({ removeView: false }, { children: true, texture: true, textureSource: true })
     } catch {
       // ignore teardown errors after unmount
     }
@@ -1026,22 +1136,58 @@ onMounted(async () => {
   }
 
   activeApp = app
+  renderTexture = RenderTexture.create({
+    width,
+    height,
+    resolution: stageResolution,
+    dynamic: true,
+  })
+  const contextSystem = (app.renderer as unknown as {
+    context?: {
+      handleContextLost?: (event: Event) => void
+      handleContextRestored?: () => void
+    }
+  }).context ?? {}
+  sharedCanvas = shared.canvas
+  sharedContextLost = (event: Event) => contextSystem.handleContextLost?.(event)
+  sharedContextRestored = () => contextSystem.handleContextRestored?.()
+  shared.canvas.addEventListener('webglcontextlost', sharedContextLost)
+  shared.canvas.addEventListener('webglcontextrestored', sharedContextRestored)
+
   stageState.value = 'ready'
   buildScene(app)
-  app.ticker.add(ticker => updateScene(ticker.deltaMS))
-  app.ticker.maxFPS = STAGE_MAX_FPS
-  applyMotionMode(app)
+  unregisterProvider = setStageFrameProvider(() => {
+    const texture = stageTexture()
+    return texture ? { texture } : null
+  })
+  applyMotionMode()
   if (typeof ResizeObserver !== 'undefined') {
     observer = new ResizeObserver(handleResize)
     observer.observe(hostEl)
   }
+}
+
+onMounted(() => {
+  hidden = typeof document !== 'undefined' && document.hidden
+  document.addEventListener('visibilitychange', handleVisibilityChange)
+  layout.value = computeStageLayout(store)
+  if (!host.value) return
+  unsubscribeContext = onSharedStageContext((shared) => {
+    void initStage(shared)
+  })
 })
 
 onBeforeUnmount(() => {
   disposed = true
+  stopStageTicker()
   document.removeEventListener('visibilitychange', handleVisibilityChange)
   observer?.disconnect()
   observer = null
+  unsubscribeContext?.()
+  unsubscribeContext = null
+  unregisterProvider?.()
+  unregisterProvider = null
+  detachSharedContextEvents()
   stageMotion.value = 'static'
   backgroundLayer = null
   bokehLayer = null
@@ -1061,13 +1207,24 @@ onBeforeUnmount(() => {
   currentPalette = null
   const app = activeApp
   activeApp = null
-  if (app) {
+  const target = renderTexture
+  renderTexture = null
+  if (target) {
     try {
-      app.destroy({ removeView: true }, { children: true, texture: true, textureSource: true })
+      target.destroy(true)
+    } catch {
+      // ignore teardown errors after unmount
+    }
+  }
+  if (app) {
+    releaseSharedContext(app)
+    try {
+      app.destroy({ removeView: false }, { children: true, texture: true, textureSource: true })
     } catch {
       // leave cleanly even if the renderer was already lost
     }
   }
+  stageGl = null
 })
 </script>
 
@@ -1082,9 +1239,7 @@ onBeforeUnmount(() => {
     :data-stage-enabled="props.enabled"
     :data-stage-element="stageElement"
     :data-stage-theme="stageTheme"
-  >
-    <canvas ref="canvas" class="bd2-pixi-stage__canvas" aria-hidden="true"></canvas>
-  </div>
+  />
 </template>
 
 <style scoped>
@@ -1097,9 +1252,6 @@ onBeforeUnmount(() => {
 .bd2-pixi-stage--off {
   background: linear-gradient(180deg, #0a0a0e 0%, #0d0c11 55%, #07070b 100%);
 }
-.bd2-pixi-stage--off .bd2-pixi-stage__canvas {
-  display: none;
-}
 .bd2-pixi-stage[data-stage-theme="paper"] {
   background:
     radial-gradient(ellipse 52% 40% at 50% 44%, rgba(255, 249, 234, 0.5), transparent 70%),
@@ -1108,12 +1260,5 @@ onBeforeUnmount(() => {
 }
 .bd2-pixi-stage--off[data-stage-theme="paper"] {
   background: linear-gradient(180deg, #F2EBDD 0%, #E8DDC8 55%, #DDCEB4 100%);
-}
-.bd2-pixi-stage__canvas {
-  position: relative;
-  z-index: 1;
-  display: block;
-  width: 100%;
-  height: 100%;
 }
 </style>

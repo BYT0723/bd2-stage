@@ -134,6 +134,7 @@ def test_wallpaper_viewer_core_contracts():
     assert "__bd2SpineCanvas" in player
     assert "antialias: false" in player
     assert "depth: false" in player
+    assert "stencil: true" in player
     assert "preserveDrawingBuffer: config.preserveDrawingBuffer" in player
     assert "installWallpaperSpinePlayer()" in viewer
 

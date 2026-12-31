@@ -285,6 +285,31 @@ try {
       assert.ok(particle.alpha >= 0 && particle.alpha <= 1)
     }
   }
+  const layer = await server.ssrLoadModule('/src/utils/wallpaperStageLayer.ts')
+  const seen = []
+  const stopListening = layer.onSharedStageContext((context) => seen.push(context))
+  assert.equal(seen.length, 0)
+  layer.registerSharedStageContext('gl-1', 'canvas-1')
+  assert.equal(seen.length, 1)
+  assert.equal(seen[0].gl, 'gl-1')
+  assert.equal(layer.getStageFrame(), null)
+  let providerCalls = 0
+  const stopProvider = layer.setStageFrameProvider(() => {
+    providerCalls++
+    return { texture: 'stage-texture' }
+  })
+  assert.equal(layer.getStageFrame().texture, 'stage-texture')
+  assert.equal(providerCalls, 1)
+  layer.registerSharedStageContext('gl-1', 'canvas-1')
+  assert.equal(seen.length, 1)
+  layer.registerSharedStageContext('gl-2', 'canvas-2')
+  assert.equal(seen.length, 2)
+  assert.equal(seen[1].gl, 'gl-2')
+  stopProvider()
+  assert.equal(layer.getStageFrame(), null)
+  stopListening()
+  layer.registerSharedStageContext('gl-3', 'canvas-3')
+  assert.equal(seen.length, 2)
   console.log('wallpaper stage PASS')
 } finally {
   await server.close()
@@ -317,7 +342,15 @@ def test_wallpaper_stage_component_contract():
         "from 'pixi.js'",
         "await app.init(",
         "preference: ['webgl']",
-        "resizeTo: host",
+        "context: shared.gl",
+        "RenderTexture.create",
+        "onSharedStageContext",
+        "setStageFrameProvider",
+        "getGlSource",
+        "renderer.resetState()",
+        "renderer.render({ container: app.stage, target, clear: false })",
+        "geometry?.resetState?.()",
+        "requestAnimationFrame",
         "backgroundAlpha: 0",
         "autoStart: false",
         "computeStageLayout",
@@ -328,7 +361,7 @@ def test_wallpaper_stage_component_contract():
         "document.hidden",
         "disposed",
         "app.destroy(",
-        "removeView: true",
+        "removeView: false",
         "children: true",
         "texture: true",
         "textureSource: true",
@@ -349,7 +382,6 @@ def test_wallpaper_stage_component_contract():
         "computeStageParticle",
         "selectedCharacterId",
         "STAGE_MAX_FPS",
-        "app.ticker.maxFPS = STAGE_MAX_FPS",
         "horizonLayer",
         "useResolvedStageTheme",
         "resolveStagePalette",
@@ -384,6 +416,8 @@ def test_wallpaper_stage_component_contract():
     ]:
         assert token in stage, f"stage component missing token: {token}"
     assert "drawPaperRunway" not in stage
+    assert "<canvas" not in stage and "bd2-pixi-stage__canvas" not in stage
+    assert "app.ticker" not in stage and "app.screen" not in stage
     assert "drawPaperScreen(backgroundLayer" not in stage
     assert "STAGE_PAPER_DEPTH" in (VIEWER / "src" / "utils" / "wallpaperStage.ts").read_text()
 

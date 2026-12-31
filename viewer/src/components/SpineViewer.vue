@@ -46,7 +46,6 @@
       <WallpaperPixiStage :enabled="store.pixiStageEnabled" />
       <div ref="container" class="absolute inset-0 z-10"></div>
       <canvas ref="overlayCanvas" class="absolute inset-0 z-20 pointer-events-none"></canvas>
-      <WallpaperStageReflection />
       <div class="character-hit-layer pointer-events-auto absolute inset-0 z-30" @pointerdown="onViewerPointerDown"></div>
     </div>
     <div
@@ -100,7 +99,6 @@ import { normalizeAudioVolume } from '@/utils/wallpaperLayers'
 import { installWallpaperSpinePlayer } from '@/utils/wallpaperSpinePlayer'
 import { createWallpaperCarousel } from '@/utils/wallpaperCarousel'
 import WallpaperPixiStage from '@/components/WallpaperPixiStage.vue'
-import WallpaperStageReflection from '@/components/WallpaperStageReflection.vue'
 import cutsceneComposites, {
   type CutsceneAnim,
   type CutsceneComposite,
@@ -1533,7 +1531,7 @@ async function load() {
     ...(jsonUrl && { jsonUrl }),
     atlasUrl,
   rawDataURIs,
-  preserveDrawingBuffer: true,
+  preserveDrawingBuffer: false,
   premultipliedAlpha: true,
   alpha: true,
   viewport: {
@@ -1780,6 +1778,7 @@ async function load() {
 }
 watch(() => store.selectedCharacterId, () => {
   stopCharacterAudio()
+  if (player) (player as unknown as SpinePlayerInternal).drawFrame(false)
   carousel.swap(viewerWrapper.value)
   if (exportingAnimation) {
     cancelExport = true

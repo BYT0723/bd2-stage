@@ -1,4 +1,6 @@
 import { ManagedWebGLRenderingContext, SceneRenderer, LoadingScreen, AssetManager, SpinePlayer } from '@esotericsoftware/spine-player'
+import { WallpaperCompositor } from '@/utils/wallpaperCompositor'
+import { registerSharedStageContext } from '@/utils/wallpaperStageLayer'
 
 type WallpaperPlayer = {
   config: {
@@ -25,10 +27,20 @@ type WallpaperPlayer = {
   assetManager: AssetManager | null
   bg: { setFromString(value: string): void }
   bgFullscreen: { setFromString(value: string): void }
+  skeleton?: unknown
+  disposed?: boolean
+  error?: boolean
   showError(message: string, error?: unknown): void
 }
 
+type WallpaperPlayerPrototype = {
+  initialize(this: WallpaperPlayer): void
+  drawFrame(this: WallpaperPlayer, requestNextFrame?: boolean): void
+  dispose(this: WallpaperPlayer): void
+}
+
 let installed = false
+const compositors = new WeakMap<object, WallpaperCompositor>()
 
 /**
  * Keep one WebGL canvas/context across SpinePlayer instances and skip MSAA/depth
@@ -39,7 +51,56 @@ export function installWallpaperSpinePlayer(): void {
   if (installed || typeof window === 'undefined') return
   installed = true
 
-  const proto = SpinePlayer.prototype as unknown as { initialize(this: WallpaperPlayer): void }
+  const proto = SpinePlayer.prototype as unknown as WallpaperPlayerPrototype
+  const originalDrawFrame = proto.drawFrame
+  const originalDispose = proto.dispose
+
+  proto.drawFrame = function drawFrameWallpaper(this: WallpaperPlayer, requestNextFrame?: boolean): void {
+    const context = this.context
+    const renderer = this.sceneRenderer
+    if (this.disposed || this.error || !this.skeleton || !context || !renderer || !this.canvas) {
+      originalDrawFrame.call(this, requestNextFrame)
+      return
+    }
+    const key = this as unknown as object
+    let compositor = compositors.get(key)
+    if (!compositor) {
+      try {
+        compositor = new WallpaperCompositor(
+          context.gl as WebGLRenderingContext | WebGL2RenderingContext,
+          this.canvas,
+        )
+        compositors.set(key, compositor)
+      } catch (error) {
+        console.warn('[bd2-stage] WebGL reflection compositor unavailable', error)
+        originalDrawFrame.call(this, requestNextFrame)
+        return
+      }
+    }
+    if (!compositor.beginFrame(renderer)) {
+      originalDrawFrame.call(this, requestNextFrame)
+      return
+    }
+    let finished = false
+    try {
+      originalDrawFrame.call(this, requestNextFrame)
+      finished = true
+    } finally {
+      if (finished) compositor.endFrame()
+      else compositor.abortFrame()
+    }
+  }
+
+  proto.dispose = function disposeWallpaper(this: WallpaperPlayer): void {
+    const key = this as unknown as object
+    const compositor = compositors.get(key)
+    if (compositor) {
+      compositors.delete(key)
+      compositor.dispose()
+    }
+    originalDispose.call(this)
+  }
+
   proto.initialize = function initializeWallpaper(this: WallpaperPlayer): void {
     const config = this.config
     const dom = this.dom
@@ -69,7 +130,12 @@ export function installWallpaperSpinePlayer(): void {
         preserveDrawingBuffer: config.preserveDrawingBuffer,
         antialias: false,
         depth: false,
+        stencil: true,
       })
+      registerSharedStageContext(
+        this.context.gl as WebGLRenderingContext | WebGL2RenderingContext,
+        canvas,
+      )
       this.sceneRenderer = new SceneRenderer(canvas, this.context, true)
       if (config.showLoading) {
         this.loadingScreen = new LoadingScreen(this.sceneRenderer)
