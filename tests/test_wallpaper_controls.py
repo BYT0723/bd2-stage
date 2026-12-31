@@ -83,7 +83,7 @@ def test_wallpaper_controls_contracts():
     # Wallpaper shell and legacy gilded styles.
     assert 'class="wallpaper-root fixed inset-0 overflow-hidden pointer-events-none"' in app
     assert "<WallpaperControls" in app
-    assert 'data-bd2-element' in app
+    assert 'data-bd2-element' not in app
     assert 'useResolvedStageTheme' in app
     assert 'data-stage-theme' in app
     assert ":data-compact-panel=" in app and "store.compactPanelEnabled ? 'on' : 'off'" in app

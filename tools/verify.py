@@ -80,7 +80,7 @@ def main():
 
     js = js_path.read_text()
     for marker in [
-        "wallpaper-root", "bd2-now-playing", "bd2-stage-petals", "bd2-stage-reflection",
+        "wallpaper-root", "bd2-now-playing", "bd2-stage-reflection",
         "bd2-wallpaper-prefs", "bd2-wallpaper-favs", "wallpaperRegisterMediaPropertiesListener",
         "bd2-pixi-stage", "bd2-audio-spectrum", "prefers-reduced-motion",
     ]:

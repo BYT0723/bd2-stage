@@ -41,17 +41,8 @@ try {
     cancelAnimationFrame(id) { pending.delete(id) },
     setTimeout,
   }
-  let panelVisible = false
-  const fakeDoc = {
-    hidden: false,
-    addEventListener() {},
-    querySelector(selector) {
-      if (selector !== '.wc-panel' || !panelVisible) return null
-      return { getClientRects: () => [{ width: 1 }] }
-    },
-  }
   let now = 0
-  const scheduler = mod.createFpsScheduler(fakeWindow, fakeDoc, () => now)
+  const scheduler = mod.createFpsScheduler(fakeWindow, () => now)
   assert.equal(scheduler.installed(), false)
   scheduler.set(0, 0)
   assert.equal(scheduler.installed(), false)
@@ -71,13 +62,12 @@ try {
   now = 7000
   assert.equal(scheduler.target(), 30)
 
-  // Panel open uses the active target; query result is throttled.
-  panelVisible = true
+  // Idle target applies without input and does not depend on panel visibility.
   scheduler.set(0, 30)
   now = 8000
-  assert.equal(scheduler.target(), 0)
+  assert.equal(scheduler.target(), 30)
   now = 8400
-  assert.equal(scheduler.target(), 0)
+  assert.equal(scheduler.target(), 30)
 
   // Queue preserves pending callbacks until the next pacing slot.
   scheduler.set(30, 0)
@@ -177,9 +167,10 @@ def test_scheduler_contract():
         "__bd2Fps", "__bd2FpsBoost", "FPS_IDLE_MS = 5000", "normalizeFpsTarget",
         "cancelAnimationFrame", "queue", "canceled", "nextAt", "refresh",
         "console.warn('[bd2-fps] rAF callback error'", "installed",
-        "getClientRects", "visibilitychange", "pointerdown", "wheel", "keydown",
+        "visibilitychange", "pointerdown", "wheel", "keydown",
     ]:
         assert key in s, f"缺 {key}"
+    assert "getClientRects" not in s and "querySelector" not in s, "面板可见性不得覆盖空闲帧率"
     assert "fetch(" not in s, "不得联网"
     m = s.replace("http://www.w3.org/2000/svg", "")
     assert "http://" not in m and "https://" not in m, "不得有远程请求"
@@ -210,6 +201,8 @@ def test_integration():
     assert probe.exists(), "缺运行时探针 tools/fps_check.py"
     text = probe.read_text()
     assert "SwiftShader" in text, "探针必须识别软件渲染并 SKIP"
-    assert "draws" in text, "探针必须统计真实 WebGL draw 次数"
+    assert "clear" in text and "frames" in text, "探针必须统计每帧 WebGL clear 次数"
+    assert "spine-player-canvas" in text, "探针必须按 Spine 画布隔离帧计数"
+    assert "drawElements" not in text, "探针不能按 draw call 次数冒充帧率"
     assert "bd2-fps.js" not in text and "viewer-build.json" in text, "探针不能依赖已删除的旧脚本"
     assert "帧率" in (ROOT / "README.md").read_text(), "README 功能列表缺帧率说明"

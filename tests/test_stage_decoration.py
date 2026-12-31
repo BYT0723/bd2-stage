@@ -1,4 +1,4 @@
-"""Stage decoration: petals, foot-anchored reflection, and live FPS contracts (Task 11)."""
+"""Stage decoration: foot-anchored reflection and live FPS contracts."""
 import pathlib
 import subprocess
 
@@ -76,7 +76,6 @@ def test_wallpaper_decoration_behavior():
 
 
 def test_wallpaper_decoration_contracts():
-    petals = (VIEWER / "src" / "components" / "WallpaperPetals.vue").read_text()
     reflection = (VIEWER / "src" / "components" / "WallpaperStageReflection.vue").read_text()
     util = (VIEWER / "src" / "utils" / "wallpaperReflection.ts").read_text()
     spine = (VIEWER / "src" / "components" / "SpineViewer.vue").read_text()
@@ -84,14 +83,8 @@ def test_wallpaper_decoration_contracts():
     reduced = (VIEWER / "src" / "composables" / "useReducedMotion.ts").read_text()
     css = (VIEWER / "src" / "assets" / "legacy.css").read_text()
 
-    for token in [
-        'PETAL_COUNT = 16', 'fire', 'water', 'wind', 'light', 'dark', 'none',
-        'store.petalsEnabled', 'useReducedMotion', 'data-bd2-element',
-        'class="bd2-stage-petals"', 'class="bd2-stage-petal"',
-        '--bd2-duration', '--bd2-delay', '--bd2-drift', '--bd2-drift-half',
-        'aria-hidden="true"',
-    ]:
-        assert token in petals, f"missing petal token: {token}"
+    assert not (VIEWER / "src" / "components" / "WallpaperPetals.vue").exists()
+    assert "WallpaperPetals" not in spine and "bd2-stage-petals" not in css and "bd2-stage-petal" not in css
 
     for token in [
         'class="bd2-stage-reflection"', 'aria-hidden="true"',
@@ -112,16 +105,9 @@ def test_wallpaper_decoration_contracts():
         assert token in reflection, f"missing reflection loop token: {token}"
     assert 'if (!liveAllowed())' in reflection
     assert 'useReducedMotion' in reduced and "prefers-reduced-motion: reduce" in reduced
-    assert "import WallpaperPetals" in spine and "<WallpaperPetals" in spine
     assert "import WallpaperStageReflection" in spine and "<WallpaperStageReflection" in spine
     assert "store.stageEntryToken++" in spine
     assert "stageEntryToken: 0" in store
-    assert ".bd2-stage-petals" in css and ".bd2-stage-reflection" in css
-    assert "data-bd2-element" in css and "prefers-reduced-motion" in css
+    assert ".bd2-stage-reflection" in css
     scoped = '.wallpaper-root[data-stage-theme="paper"]'
     assert f'{scoped} .bd2-stage-reflection{{opacity:.065;filter:blur(2.6px) saturate(.4)}}' in css
-    assert f'{scoped} .bd2-stage-petals{{' in css
-    assert f'{scoped} .bd2-stage-petals[data-bd2-element="fire"]{{' in css
-    assert f'{scoped} .bd2-stage-petals[data-bd2-element="dark"]{{' in css
-    assert f'{scoped} .bd2-stage-petals .bd2-stage-petal{{box-shadow:0 1px 3px rgba(90,60,30,.18)}}' in css
-    assert "mix-blend-mode:normal" in css[css.index(scoped):]

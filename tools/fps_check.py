@@ -1,4 +1,4 @@
-"""运行时帧率探针：在真实 GPU 上验证 fps / fpsIdle 的 draw 速率。
+"""运行时帧率探针：在真实 GPU 上验证 fps / fpsIdle 的帧率（Spine 画布 clear 计数）。
 
 用法: python3 tools/fps_check.py
 无 chromium、缺 websocket-client、或 WebGL 落到 SwiftShader 时 SKIP（退出 0）。
@@ -25,13 +25,17 @@ except Exception:  # 可选依赖：probe 不在 make check 门禁里
 
 INSTRUMENT = r"""
 (function(){
-  window.__probe = {draws: 0};
-  ['drawElements','drawArrays','drawElementsInstanced','drawArraysInstanced'].forEach(function(k){
-    [window.WebGLRenderingContext, window.WebGL2RenderingContext].forEach(function(C){
-      if (!C || !C.prototype[k]) return;
-      var orig = C.prototype[k];
-      C.prototype[k] = function(){ window.__probe.draws++; return orig.apply(this, arguments); };
-    });
+  window.__probe = {frames: 0};
+  [window.WebGLRenderingContext, window.WebGL2RenderingContext].forEach(function(C){
+    if (!C || !C.prototype.clear) return;
+    var orig = C.prototype.clear;
+    C.prototype.clear = function(){
+      var canvas = this.canvas;
+      if (canvas && canvas.matches && canvas.matches('canvas.spine-player-canvas')) {
+        window.__probe.frames++;
+      }
+      return orig.apply(this, arguments);
+    };
   });
 })();
 """
@@ -119,11 +123,11 @@ def wait_json(url, timeout=30):
 
 
 def measure(c, marker, secs):
-    d0 = c.eval("window.__probe.draws")
+    d0 = c.eval("window.__probe.frames")
     c0 = cpu_seconds(marker)
     t0 = time.time()
     time.sleep(secs)
-    d1 = c.eval("window.__probe.draws")
+    d1 = c.eval("window.__probe.frames")
     c1 = cpu_seconds(marker)
     dt = time.time() - t0
     return (d1 - d0) / dt, (c1 - c0) / dt
@@ -194,7 +198,7 @@ def main():
             if not ok:
                 failed += 1
             extra = f" cores={cores:.2f}" if cores is not None else ""
-            print(("PASS " if ok else "FAIL ") + f"{label:18s} draws/s={rate:.1f}" + extra)
+            print(("PASS " if ok else "FAIL ") + f"{label:18s} fps={rate:.1f}" + extra)
 
         c.eval("window.__bd2Fps.set(0,0)")
         rate, cores = measure(c, profile, 4)
@@ -220,8 +224,8 @@ def main():
 
         c.eval("window.__bd2Fps.set(30,30)")
         time.sleep(0.5)
-        draws = c.eval("window.__probe.draws")
-        check("30fps 仍在绘制", 1.0, draws > 0)
+        rate, _ = measure(c, profile, 0.5)
+        check("30fps 仍在绘制", rate, rate > 0)
 
         c.eval("window.__bd2Fps.set(0,0)")
         return 1 if failed else 0

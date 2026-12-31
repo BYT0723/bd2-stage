@@ -93,11 +93,10 @@ export function applyWallpaperProperty(
     return true
   }
 
-  if (name === 'hud' || name === 'petals' || name === 'compactPanel') {
+  if (name === 'hud' || name === 'compactPanel') {
     const toggle = parseToggle(value)
     if (toggle === null) return false
     if (name === 'hud') target.hudVisible = toggle
-    else if (name === 'petals') target.petalsEnabled = toggle
     else target.compactPanelEnabled = toggle
     return true
   }

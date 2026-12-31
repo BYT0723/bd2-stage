@@ -10,7 +10,7 @@
 
 | 属性 | 含义 | 选项 | 默认 |
 |---|---|---|---|
-| `fps` | 活动帧率（有输入 / 面板打开时） | 30 / 60 / 跟随刷新率 | **跟随刷新率** |
+| `fps` | 活动帧率（有输入时） | 30 / 60 / 跟随刷新率 | **跟随刷新率** |
 | `fpsIdle` | 静止帧率（5 秒无输入） | 30 / 60 / 跟随刷新率 | **跟随刷新率** |
 
 组合等价关系：60/30 = 原"自动"，60/60 = 原"性能"，30/30 = 原"省电"，跟随/跟随 = 完全跟随显示器（现状）。
@@ -84,7 +84,7 @@ tests/test_fav_random.py    → 版本号脚本清单加入 bd2-fps.js
   window.__bd2Fps = {
     version: 1,
     set: setTargets, get: function () { return { fps: targets.active, idle: targets.idle }; },
-    target: function () { return targetFor(isActive(), panelVisible()); },
+    target: function () { return targetFor(isActive()); },
     boost: boost
   };
 })();
@@ -110,7 +110,7 @@ WE 属性文案写清"跟随显示器（高刷更耗电）"。
 
 - `active` = 最近一次输入在 5 秒内：`pointerdown` / `pointermove` / `pointerup` / `wheel` /
   `keydown` / `touchstart`（window 捕获、passive），以及 `visibilitychange` 变可见。
-- “活动”还包括 `.wc-panel` 存在且 `getClientRects().length > 0`（面板打开期间用活动帧率）。
+- 面板打开本身不判定为活动；面板内交互仍通过输入事件提速 5 秒，无交互时按静止帧率运行。
 - `window.__bd2FpsBoost()` 显式提速 5 秒；`bd2-carousel.js` 的 `swap()` 调用它。
 
 ### rAF 调度器

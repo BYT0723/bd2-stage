@@ -42,6 +42,7 @@ try {
   assert.equal(defaults.reflectionFps, 30)
   assert.equal(defaults.selectedCharacterId, '004302')
   assert.equal(defaults.pixiStageEnabled, true)
+  assert.equal('petalsEnabled' in defaults, false)
   assert.equal(defaults.stageTheme, 'auto')
   assert.equal(defaults.compactPanelEnabled, false)
   for (const key of [
@@ -63,7 +64,6 @@ try {
     fps: 30,
     fpsIdle: 'refresh',
     hudVisible: true,
-    petalsEnabled: true,
     pixiStageEnabled: false,
     reflectionFps: 60,
     stageTheme: 'paper',
@@ -79,7 +79,7 @@ try {
   assert.equal(loaded.fps, 30)
   assert.equal(loaded.fpsIdle, 'refresh')
   assert.equal(loaded.hudVisible, true)
-  assert.equal(loaded.petalsEnabled, true)
+  assert.equal('petalsEnabled' in loaded, false)
   assert.equal(loaded.pixiStageEnabled, false)
   assert.equal(loaded.reflectionFps, 60)
   assert.equal(loaded.stageTheme, 'paper')
@@ -177,7 +177,7 @@ try {
   assert.equal(target.fps, 60)
   assert.equal(target.fpsIdle, 'refresh')
   assert.equal(target.hudVisible, true)
-  assert.equal(target.petalsEnabled, true)
+  assert.equal('petalsEnabled' in target, false)
   assert.equal(target.reflectionFps, 60)
   assert.equal(target.stageTheme, 'paper')
   assert.equal(target.compactPanelEnabled, true)

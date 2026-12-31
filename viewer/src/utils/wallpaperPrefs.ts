@@ -27,7 +27,6 @@ export type WallpaperPrefs = {
   fps: FpsMode
   fpsIdle: FpsMode
   hudVisible: boolean
-  petalsEnabled: boolean
   pixiStageEnabled: boolean
   reflectionFps: 15 | 30 | 60
   stageTheme: StageThemePreference
@@ -56,7 +55,6 @@ export const WALLPAPER_DEFAULTS: WallpaperPrefs = {
   fps: 'refresh',
   fpsIdle: 30,
   hudVisible: false,
-  petalsEnabled: false,
   pixiStageEnabled: true,
   reflectionFps: 30,
   stageTheme: 'auto',
@@ -69,8 +67,7 @@ const STORED_KEYS: Array<keyof WallpaperPrefs> = [
   'selectedCharacterId', 'logoVisible', 'logoScale', 'logoOffsetX', 'logoOffsetY',
   'ballAutoHide', 'nameLang', 'panelOpacity', 'uiAccent', 'uiButtonBg',
   'uiButtonDot', 'uiPanelBg', 'uiPanelText', 'fps', 'fpsIdle', 'hudVisible',
-  'petalsEnabled', 'pixiStageEnabled', 'reflectionFps', 'stageTheme',
-  'compactPanelEnabled',
+  'pixiStageEnabled', 'reflectionFps', 'stageTheme', 'compactPanelEnabled',
 ]
 
 function finiteNumber(value: unknown): number | null {
@@ -141,7 +138,6 @@ export function createWallpaperPrefsSnapshot(state: WallpaperPrefs): WallpaperPr
     fps: state.fps,
     fpsIdle: state.fpsIdle,
     hudVisible: state.hudVisible,
-    petalsEnabled: state.petalsEnabled,
     pixiStageEnabled: state.pixiStageEnabled,
     reflectionFps: state.reflectionFps,
     stageTheme: state.stageTheme,
@@ -171,7 +167,6 @@ export function loadWallpaperPrefs(
   if (typeof raw.logoVisible === 'boolean') result.logoVisible = raw.logoVisible
   if (typeof raw.ballAutoHide === 'boolean') result.ballAutoHide = raw.ballAutoHide
   if (typeof raw.hudVisible === 'boolean') result.hudVisible = raw.hudVisible
-  if (typeof raw.petalsEnabled === 'boolean') result.petalsEnabled = raw.petalsEnabled
   if (typeof raw.pixiStageEnabled === 'boolean') result.pixiStageEnabled = raw.pixiStageEnabled
   if (typeof raw.compactPanelEnabled === 'boolean') result.compactPanelEnabled = raw.compactPanelEnabled
 

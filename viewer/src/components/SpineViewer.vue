@@ -47,7 +47,6 @@
       <div ref="container" class="absolute inset-0 z-10"></div>
       <canvas ref="overlayCanvas" class="absolute inset-0 z-20 pointer-events-none"></canvas>
       <WallpaperStageReflection />
-      <WallpaperPetals />
       <div class="character-hit-layer pointer-events-auto absolute inset-0 z-30" @pointerdown="onViewerPointerDown"></div>
     </div>
     <div
@@ -100,7 +99,6 @@ import type { SpinePlayerInternal } from '@/types/spine-player-internal'
 import { normalizeAudioVolume } from '@/utils/wallpaperLayers'
 import { installWallpaperSpinePlayer } from '@/utils/wallpaperSpinePlayer'
 import { createWallpaperCarousel } from '@/utils/wallpaperCarousel'
-import WallpaperPetals from '@/components/WallpaperPetals.vue'
 import WallpaperPixiStage from '@/components/WallpaperPixiStage.vue'
 import WallpaperStageReflection from '@/components/WallpaperStageReflection.vue'
 import cutsceneComposites, {

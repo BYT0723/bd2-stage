@@ -3,7 +3,6 @@ import { normalizeFpsMode, type FpsMode } from '@/utils/wallpaperPrefs'
 export type FpsTarget = 0 | 30 | 60
 
 export const FPS_IDLE_MS = 5000
-const PANEL_CHECK_INTERVAL_MS = 250
 const INPUT_EVENTS = ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'keydown', 'touchstart'] as const
 
 type RafCallback = FrameRequestCallback
@@ -21,7 +20,7 @@ type SchedulerWindow = Pick<Window, 'requestAnimationFrame' | 'cancelAnimationFr
   setTimeout?: typeof setTimeout
 }
 
-type SchedulerDocument = Pick<Document, 'querySelector' | 'addEventListener'> & {
+type SchedulerDocument = Pick<Document, 'addEventListener'> & {
   hidden?: boolean
 }
 
@@ -40,7 +39,6 @@ export function effectiveIdleTarget(active: FpsTarget, idle: FpsTarget): FpsTarg
 
 export function createFpsScheduler(
   win: SchedulerWindow = window,
-  doc: SchedulerDocument = document,
   now: () => number = () => Date.now(),
 ): FpsScheduler {
   let activeTarget: FpsTarget = 0
@@ -135,24 +133,8 @@ export function createFpsScheduler(
     nextAt = 0
   }
 
-  let panelCheckAt = 0
-  let panelCached = false
-  function panelVisible() {
-    const n = now()
-    if (n - panelCheckAt < PANEL_CHECK_INTERVAL_MS) return panelCached
-    panelCheckAt = n
-    try {
-      const panel = doc.querySelector('.wc-panel')
-      panelCached = !!panel && typeof panel.getClientRects === 'function' && panel.getClientRects().length > 0
-    } catch {
-      panelCached = false
-    }
-    return panelCached
-  }
-
   function targetValue(): FpsTarget {
     if (now() < activeUntil) return activeTarget
-    if (panelVisible()) return activeTarget
     return effectiveIdleTarget(activeTarget, idleTarget)
   }
 
@@ -189,7 +171,7 @@ export function installWallpaperFps(
     window as unknown as SchedulerWindow & Partial<Window> & { __bd2Fps?: unknown; __bd2FpsBoost?: () => void },
   doc: SchedulerDocument = document,
 ): FpsScheduler {
-  const scheduler = createFpsScheduler(win, doc)
+  const scheduler = createFpsScheduler(win)
   activeScheduler = scheduler
   const targetWindow = win as unknown as {
     __bd2Fps?: unknown

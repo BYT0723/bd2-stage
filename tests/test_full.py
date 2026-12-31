@@ -309,7 +309,7 @@ def test_project_properties_gilded_and_layers():
         assert name not in template_props, f"legacy template property should be removed: {name}"
     assert PROPS["fps"]["value"] == "refresh"
     assert PROPS["fpsIdle"]["value"] == "30"
-    assert PROPS["hud"]["value"] == "off" and PROPS["petals"]["value"] == "off"
+    assert PROPS["hud"]["value"] == "off" and "petals" not in PROPS
     assert [o["value"] for o in PROPS["reflectionFps"]["options"]] == ["15", "30", "60"]
     assert PROPS["reflectionFps"]["value"] == "30"
     assert PROPS["stageTheme"]["type"] == "combo"
