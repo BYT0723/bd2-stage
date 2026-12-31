@@ -159,3 +159,7 @@ def test_wallpaper_viewer_core_contracts():
     assert "__bd2CarouselSwap" not in viewer and "__bd2CarouselEnter" not in viewer
     assert 'v-show="!showingMobileOverlay && !store.wallpaperMode"' in viewer, \
         "wallpaper mode must hide the upstream timeline seek bar"
+    assert "if (!store.wallpaperMode) progress.value = value" in viewer, \
+        "hidden seek progress must not trigger Vue updates in wallpaper mode"
+    assert "if (hasHiddenLayers) applyLayerVisibility(player?.skeleton ?? null)" in viewer, \
+        "per-frame layer visibility scan must skip when no base layers are hidden"

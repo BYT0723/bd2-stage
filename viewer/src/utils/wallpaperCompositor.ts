@@ -678,17 +678,21 @@ export class WallpaperCompositor {
     const style = reflectionThemeStyle(resolveStageTheme(store.stageTheme ?? 'auto', !!this.prefersLightQuery?.matches))
     const displayWidth = Math.max(1, this.canvas.clientWidth || this.width)
     const displayHeight = Math.max(1, this.canvas.clientHeight || this.height)
-    let transition = getCarouselTransition()
-    if (transition.active && transition.inStart !== null && now - transition.inStart >= CAROUSEL_IN_MS) {
-      endCarouselTransition()
+    let carouselActive = isCarouselTransitionActive()
+    let transition: ReturnType<typeof getCarouselTransition> | null = null
+    if (carouselActive) {
       transition = getCarouselTransition()
+      if (transition.inStart !== null && now - transition.inStart >= CAROUSEL_IN_MS) {
+        endCarouselTransition()
+        carouselActive = false
+        transition = null
+      }
     }
-    const carouselActive = transition.active
     const snapshot = carouselActive ? getCarouselSnapshot() : null
-    const oldCard = carouselActive && snapshot
+    const oldCard = transition && snapshot
       ? carouselOutCard(transition.direction, now - transition.outStart)
       : null
-    const newCard = carouselActive && transition.inStart !== null
+    const newCard = transition && transition.inStart !== null
       ? carouselInCard(transition.direction, now - transition.inStart)
       : null
     const useReflection = !!geometry && this.geometryReady && !!this.reflection && this.reflectionHasFrame && !reduced && !carouselActive
@@ -749,10 +753,11 @@ export class WallpaperCompositor {
 
   private collectGlassRegions(displayWidth: number, displayHeight: number): GlassRegion[] {
     if (typeof document === 'undefined') return []
-    const candidates: Array<[string, typeof GLASS_PANEL]> = [
-      ['.wc-panel', GLASS_PANEL],
-      ['.bd2-now-playing', GLASS_HUD],
-    ]
+    const store = this.getStore()
+    const candidates: Array<[string, typeof GLASS_PANEL]> = []
+    if (store.controlsPanelOpen) candidates.push(['.wc-panel', GLASS_PANEL])
+    if (store.hudVisible) candidates.push(['.bd2-now-playing', GLASS_HUD])
+    if (!candidates.length) return []
     const visible: Array<{ rect: DOMRect; config: typeof GLASS_PANEL }> = []
     for (const [selector, config] of candidates) {
       const element = document.querySelector<HTMLElement>(selector)

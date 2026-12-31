@@ -159,6 +159,12 @@ def test_wallpaper_decoration_contracts():
     assert 'drawImage' not in compositor and 'getImageData' not in compositor
     assert 'gl.clear(' not in compositor
     assert 'yTop >= uFootNorm' in compositor and 'yTop <= uFootNorm + uStripNorm' in compositor
+    assert 'if (store.controlsPanelOpen)' in compositor and 'if (store.hudVisible)' in compositor, \
+        "glass DOM queries must be skipped while panel and HUD are closed"
+    assert 'let carouselActive = isCarouselTransitionActive()' in compositor, \
+        "carousel transition state must be checked without allocating when idle"
+    assert 'endCarouselTransition()\n        carouselActive = false' in compositor, \
+        "expired carousel transition must deactivate composite in the same frame"
 
     for token in [
         'WallpaperCompositor', 'beginFrame', 'endFrame', 'abortFrame',

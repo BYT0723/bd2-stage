@@ -173,6 +173,10 @@ const progress = ref(0)
 const store = useCharacterStore()
 const settingsStore = useSettingsStore()
 
+function setPlaybackProgress(value: number) {
+  if (!store.wallpaperMode) progress.value = value
+}
+
 const props = defineProps<{ mobileOverlayActive?: boolean; inspectMode?: boolean }>()
 const showingMobileOverlay = computed(() => props.mobileOverlayActive ?? false)
 const inspectMode = computed(() => props.inspectMode ?? false)
@@ -183,6 +187,7 @@ const selectedCharacterUsesDatingTracks = computed(
 )
 
 let compositeFrameHandle: number | null = null
+let hasHiddenLayers = false
 
 const CHARACTER_CLICK_DRAG_THRESHOLD = 6
 const CHARACTER_IDLE_ANIMATION = 'idle'
@@ -1085,7 +1090,7 @@ function renderCompositeFrame(timestamp?: number) {
   renderer.end()
 
   if (compositeDuration > 0) {
-    progress.value = Math.min(compositeElapsed / compositeDuration, 1)
+    setPlaybackProgress(Math.min(compositeElapsed / compositeDuration, 1))
   }
   drawOverlay()
 
@@ -1160,7 +1165,7 @@ async function startComposite(p: SpinePlayer, mapping: CompiledComposite, seekTo
   compositeLastTimestamp = store.playing ? performance.now() : null
   compositeMapping = mapping
   compositeCharId = store.selectedCharacterId
-  progress.value = duration > 0 ? time / duration : 0
+  setPlaybackProgress(duration > 0 ? time / duration : 0)
 
   const perLayer = new Map<string, { trackIndex: number; source: string | null; segments: CompositeSegment[] }>()
   schedule.forEach(segment => {
@@ -1227,7 +1232,7 @@ function seekCompositeTo(p: SpinePlayer, time: number) {
   } else {
     ;(p as unknown as SpinePlayerInternal).drawFrame(false)
   }
-  progress.value = duration > 0 ? normalizedTime / duration : 0
+  setPlaybackProgress(duration > 0 ? normalizedTime / duration : 0)
   return true
 }
 
@@ -1462,8 +1467,10 @@ watch(
     player.animationState.apply(skeleton)
     skeleton.updateWorldTransform(Physics.update)
     const current = store.layerVisibility
+    let anyHidden = false
     for (const name of Object.keys(current)) {
       const isVisible = current[name] !== false
+      if (!isVisible) anyHidden = true
       const wasVisible = previousLayerVisibility.get(name)
       if (wasVisible === false && isVisible) {
         restoreLayerAlphas(skeleton, name)
@@ -1471,6 +1478,7 @@ watch(
       }
       previousLayerVisibility.set(name, isVisible)
     }
+    hasHiddenLayers = anyHidden
     overlayInstances.forEach(overlay => {
       overlay.state.apply(overlay.skeleton)
       overlay.skeleton.updateWorldTransform(Physics.update)
@@ -1494,6 +1502,7 @@ async function load() {
   if (!char) return
   store.layerNames = []
   store.layerVisibility = {}
+  hasHiddenLayers = false
 
   const ANIMATION_TYPE_BASE_PATH = {
     character: char.spine,
@@ -1580,7 +1589,7 @@ async function load() {
               return
             }
           }
-          progress.value = compositeDuration > 0 ? Math.min(compositeElapsed / compositeDuration, 1) : 0
+          setPlaybackProgress(compositeDuration > 0 ? Math.min(compositeElapsed / compositeDuration, 1) : 0)
           if (store.playing && compositeDuration > 0 && !exportingAnimation) {
             const hasTrack = compositeTracksActive(player)
             const finished = compositeTracksFinished(player)
@@ -1599,12 +1608,12 @@ async function load() {
           if (entry && entry.animation) {
             const d = entry.animation.duration
             if (d > 0) {
-              progress.value = (entry.trackTime % d) / d
+              setPlaybackProgress((entry.trackTime % d) / d)
             }
           }
         }
       }
-      applyLayerVisibility(player?.skeleton ?? null)
+      if (hasHiddenLayers) applyLayerVisibility(player?.skeleton ?? null)
       drawOverlay()
     },
     success: (p: SpinePlayer) => {
@@ -1626,6 +1635,7 @@ async function load() {
       const slotNames = skeleton?.data.slots.map((slot: { name: string }) => slot.name) || []
       store.layerNames = slotNames
       store.layerVisibility = Object.fromEntries(slotNames.map((name: string) => [name, true]))
+      hasHiddenLayers = false
       previousLayerVisibility.clear()
       slotNames.forEach((name: string) => previousLayerVisibility.set(name, true))
 
@@ -1804,7 +1814,7 @@ watch(() => store.selectedAnimation, anim => {
   if (exportingAnimation) {
     cancelExport = true
   }
-  progress.value = 0
+  setPlaybackProgress(0)
   if (player && anim) {
     const mapping = getCompositeForAnimation(anim)
     if (mapping) {
@@ -2754,7 +2764,7 @@ async function exportAnimation(transparent: boolean): Promise<void> {
       if (mapping) {
         advanceCompositeStates(stepSeconds)
         if (compositeElapsed > targetDuration) compositeElapsed = targetDuration
-        progress.value = compositeDuration > 0 ? Math.min(compositeElapsed / compositeDuration, 1) : 0
+        setPlaybackProgress(compositeDuration > 0 ? Math.min(compositeElapsed / compositeDuration, 1) : 0)
       } else {
         p.animationState?.update(stepDuration)
         p.animationState?.apply(p.skeleton!)
@@ -2764,7 +2774,7 @@ async function exportAnimation(transparent: boolean): Promise<void> {
         const entry = p.animationState?.getCurrent(getActiveTrackIndexForSelectedAnimation(p.animationState))
         const entryDuration = entry?.animation?.duration ?? 0
         if (entryDuration > 0) {
-          progress.value = Math.min((entry?.trackTime ?? 0) / entryDuration, 1)
+          setPlaybackProgress(Math.min((entry?.trackTime ?? 0) / entryDuration, 1))
         }
       }
 
@@ -2799,7 +2809,7 @@ async function exportAnimation(transparent: boolean): Promise<void> {
       cam.zoom = prevZoom
       cam.update()
     }
-    progress.value = 0
+    setPlaybackProgress(0)
     compositeElapsed = 0
 
     const animName = store.selectedAnimation
@@ -2966,7 +2976,7 @@ async function exportAnimationFrames(transparent: boolean): Promise<void> {
         if (compositeElapsed > targetDuration) {
           compositeElapsed = targetDuration
         }
-        progress.value = compositeDuration > 0 ? Math.min(compositeElapsed / compositeDuration, 1) : 0
+        setPlaybackProgress(compositeDuration > 0 ? Math.min(compositeElapsed / compositeDuration, 1) : 0)
       } else {
         p.animationState?.update(stepDuration)
         p.animationState?.apply(p.skeleton!)
@@ -2976,7 +2986,7 @@ async function exportAnimationFrames(transparent: boolean): Promise<void> {
         const entry = p.animationState?.getCurrent(getActiveTrackIndexForSelectedAnimation(p.animationState))
         const entryDuration = entry?.animation?.duration ?? 0
         if (entryDuration > 0) {
-          progress.value = Math.min((entry?.trackTime ?? 0) / entryDuration, 1)
+          setPlaybackProgress(Math.min((entry?.trackTime ?? 0) / entryDuration, 1))
         }
       }
 
@@ -2987,7 +2997,7 @@ async function exportAnimationFrames(transparent: boolean): Promise<void> {
           exportFinalized = true
           if (mapping && compositeDuration > 0) {
             compositeElapsed = compositeDuration
-            progress.value = 1
+            setPlaybackProgress(1)
           }
           finalize()
           zip.generateAsync({ type: 'blob' })
@@ -3018,7 +3028,7 @@ async function exportAnimationFrames(transparent: boolean): Promise<void> {
         cam.zoom = prevZoom
         cam.update()
       }
-      progress.value = 0
+      setPlaybackProgress(0)
       compositeElapsed = 0
       if (mapping) {
         compositeDuration = prevCompositeDuration
